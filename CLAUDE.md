@@ -9,7 +9,11 @@ Sprint task: `50 - Sprints/Sprint 2026-W45/Tasks/Projekt na uczelnię — dane, 
 - **App purpose:** supporting psychotherapy. A patient wears the watch, and it flags emotionally important moments (stress or intense positive emotion) for the therapy process.
 - **Key requirement: few false positives from physical exertion.** Example: someone climbs stairs, stops moving, and their heart rate is still high. That should not count as arousal. Use motion and activity features from the minutes *before* each window, heart rate in excess of what motion explains, and a per-person baseline. In the app, optionally suppress alerts for a few minutes after activity. Measure the false-positive rate on high-motion and post-motion windows separately. If the data can't separate the two, say so.
 - **Labels:** self-reports on the valence–arousal plane (Russell's circumplex). Valence runs negative ↔ positive, arousal low ↔ high. Expected scales: valence −50..50, arousal 0..100 (arousal's neutral point would be 50). Confirm from the dataset docs: there is no universal standard (SAM uses 1–9, others use Likert 1–5/1–7 or −1..1).
-- **Classes:** class 0 = points near the centre (small deviation on the axes), class 1 = more extreme values. **Positive class for F1 = class 1 (extreme).**
+- **Classes (decided 2026-11-06, supersedes the original "centre vs extremes" idea):**
+  - **Cut out the middle:** drop events with valence AND arousal both in [40, 60] (~5.3k of 17.5k, matching the instructor's slide "cut 40–60, ~5k of 18k"). Also drop arousal == 50 exactly (it belongs to neither class).
+  - **Label A (main) = high vs low arousal:** class 1 = arousal > 50, class 0 = arousal < 50. **Positive class for F1 = class 1 (high arousal).**
+  - **Imbalance:** after the cut, high arousal is the *majority* (~70/30 estimated), so F1 of class 1 alone flatters the model. Always report balanced accuracy, macro F1 and PR-AUC as well.
+  - **Evaluate twice:** (1) on the cut test set (main metric, as the instructor specifies), and (2) on the full test set, with the middle labelled by the 50 line (the realistic metric for the app). Also run a cheap experiment training with and without the cut, compared on the same validation set.
 - **Expected bias:** people rate themselves positively, so the centre of the neutral blob sits off-origin, towards high valence and high arousal. Check this with aggregate reports, don't assume it.
 - **Data (masked structure scan, 2026-11-03):** source `/run/media/orion/My Passport/LarField` (external drive, 27.8 GB).
   - Layout: `i##/<person hash>/<event id>/` with `<event id>.json` (<1 KB, probably the self-report) and `data.pkl` (~1.6 MB, probably the sensor window).
@@ -46,9 +50,10 @@ Sprint task: `50 - Sprints/Sprint 2026-W45/Tasks/Projekt na uczelnię — dane, 
 - **Split:** by person (e.g. `StratifiedGroupKFold` / `GroupShuffleSplit` on person ID). No person appears in two sets. The goal is generalising to new people.
 - **Metric:** F1 of class 1, plus the confusion matrix. Fix the label definition before training. Tune the decision threshold on validation, never on test.
 - **Open questions:**
-  1. ~~A or B?~~ **Decided 2026-11-03: A (arousal only) is the main label. B (distance on both axes) is trained alongside on the same features and reported for comparison.** Rationale: Watch physiology (heart rate, heart-rate variability, skin response) tracks arousal well and valence poorly, so under B the calm-but-negative points are likely to be noise.
-  2. Boundary shape: circle (Euclidean distance) or square (max of |Δvalence|, |Δarousal|)? And what threshold?
-  3. Centre: the scale midpoint, the global label median, or each person's own median?
+  1. ~~A or B?~~ **Decided 2026-11-03: arousal is the main target** (watch physiology tracks arousal well and valence poorly). The 2026-11-06 decision above defines it as high vs low after the cut.
+  2. ~~Boundary shape and threshold~~: superseded by the cut plus the 50 line.
+  3. ~~Centre~~: 50, the scale midpoint (the instructor's slide splits at 50).
+  4. Optional comparison label: `intenseEmotion` YES vs NO (without DONT_KNOW). Not decided; only if time allows.
 
 ## The hard rule: you never see a data row
 

@@ -52,8 +52,17 @@ for fig in sm.plot_label_report(rep_labels):
 # DONT_KNOW 11%; 28% of events were triggered by the old model (source = ML_MODEL, biased);
 # the 5-minute window is centred on emotionTimestamp (−150 s … +150 s).
 #
-# - Arousal scale and neutral point: 0–100, midpoint 50 (confirmed)
-# - Centre: scale midpoint / global median / per-person median: _TBD_
-# - Label A threshold (|arousal − centre| > t): _TBD_
-# - Label B boundary shape (circle / square) and threshold: _TBD_
-# - Window position relative to the self-report: _TBD_
+# - **Scales:** arousal and valence both 0–100, midpoint 50 (confirmed).
+# - **Cut out the middle:** drop events with valence and arousal both in [40, 60]
+#   (~5.3k of 17.5k, incl. the untouched-slider 50s), plus arousal == 50 exactly.
+# - **Label (main):** high vs low arousal. Class 1 = arousal > 50, class 0 = arousal < 50.
+#   Positive class for F1 = high arousal.
+# - **Imbalance:** high arousal is the majority after the cut (~70/30 estimated), so we also
+#   report balanced accuracy, macro F1 and PR-AUC.
+# - **Evaluation in two variants:** (1) cut test set (main), (2) full test set with the middle
+#   labelled by the 50 line (realistic for the app). Plus training with vs without the cut,
+#   compared on validation.
+# - **Window position:** centred on emotionTimestamp (−150 s … +150 s). The app detects with a
+#   ~150 s delay.
+# - **Bias:** 28% of events were triggered by the old model (source = ML_MODEL); results are
+#   also reported on SCHEDULED events only.
