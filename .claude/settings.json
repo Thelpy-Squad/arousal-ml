@@ -1,0 +1,47 @@
+{
+  "permissions": {
+    "defaultMode": "default",
+    "disableBypassPermissionsMode": "disable",
+    "blockReadsOutsideWorkingDirectories": true,
+    "ask": [
+      "WebFetch",
+      "WebSearch"
+    ],
+    "deny": [
+      "Read(./data/**)",
+      "Read(./notebooks/**)",
+      "Read(**/*.ipynb)",
+      "Read(**/*.csv)",
+      "Read(**/*.tsv)",
+      "Read(**/*.parquet)",
+      "Read(**/*.feather)",
+      "Read(**/*.xlsx)",
+      "Read(**/*.xls)",
+      "Read(**/*.npy)",
+      "Read(**/*.npz)",
+      "Read(**/*.h5)",
+      "Read(**/*.hdf5)",
+      "Read(**/*.pkl)",
+      "Read(**/*.joblib)",
+      "Read(**/*.sqlite)",
+      "Read(**/*.db)",
+      "Edit(./data/**)",
+      "Edit(./notebooks/**)",
+      "NotebookEdit"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Monitor|Read|Grep|Glob|NotebookEdit|Edit|Write|mcp__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/block_data_access.py\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,31 @@
+# Private data never goes into git
+data/
+*.csv
+*.tsv
+*.parquet
+*.feather
+*.xlsx
+*.xls
+*.pkl
+*.pickle
+*.joblib
+*.npy
+*.npz
+*.h5
+*.hdf5
+*.sqlite
+*.db
+
+# Environment and caches
+.venv/
+__pycache__/
+.pytest_cache/
+.ipynb_checkpoints/
+*.pyc
+
+# Syncthing
+.stfolder/
+.stignore
+
+# Local Claude settings (personal)
+.claude/settings.local.json

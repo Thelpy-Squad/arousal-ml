@@ -1,0 +1,805 @@
+{
+  "n_event_dirs": 17533,
+  "n_with_json": 17532,
+  "n_with_pkl": 17533,
+  "n_with_both": 17532,
+  "n_pkl_small": 114,
+  "n_multiple_json": 0,
+  "n_pkl_huge": 0,
+  "n_sampled": 50,
+  "n_load_errors_json": {},
+  "n_load_errors_pkl": {},
+  "describe_errors_json": {},
+  "describe_errors_pkl": {},
+  "n_files_record_capped": {
+    "json": 0,
+    "pkl": 0
+  },
+  "n_rare_paths": {
+    "json": 0,
+    "pkl": 0
+  },
+  "json_paths": {
+    "json": {
+      "present_frac": 1.0,
+      "types": {
+        "dict": 50
+      },
+      "n_keys": {
+        "median": 12.0,
+        "p05": 12.0,
+        "p95": 12.0
+      }
+    },
+    "json.binaryModelOutput": {
+      "present_frac": 1.0,
+      "types": {
+        "dict": 21,
+        "NoneType": 29
+      },
+      "n_keys": {
+        "median": 4.0,
+        "p05": 4.0,
+        "p95": 4.0
+      }
+    },
+    "json.binaryModelOutput.emotionThreshold": {
+      "present_frac": 0.42,
+      "types": {
+        "float": 21
+      }
+    },
+    "json.binaryModelOutput.modelIdentifier": {
+      "present_frac": 0.42,
+      "types": {
+        "str": 21
+      },
+      "len": {
+        "median": 11.0,
+        "p05": 11.0,
+        "p95": 11.0
+      }
+    },
+    "json.binaryModelOutput.predictionWithEmotion": {
+      "present_frac": 0.42,
+      "types": {
+        "dict": 21
+      },
+      "n_keys": {
+        "median": 2.0,
+        "p05": 2.0,
+        "p95": 2.0
+      }
+    },
+    "json.binaryModelOutput.predictionWithEmotion.highArousalProbability": {
+      "present_frac": 0.42,
+      "types": {
+        "float": 21
+      }
+    },
+    "json.binaryModelOutput.predictionWithEmotion.windowStart": {
+      "present_frac": 0.42,
+      "types": {
+        "str": 21
+      },
+      "len": {
+        "median": 23.0,
+        "p05": 23.0,
+        "p95": 23.0
+      }
+    },
+    "json.binaryModelOutput.predictions": {
+      "present_frac": 0.42,
+      "types": {
+        "list": 21
+      },
+      "len": {
+        "median": 3.0,
+        "p05": 2.0,
+        "p95": 3.0
+      }
+    },
+    "json.binaryModelOutput.predictions[]": {
+      "present_frac": 0.42,
+      "types": {
+        "dict": 56
+      },
+      "n_keys": {
+        "median": 2.0,
+        "p05": 2.0,
+        "p95": 2.0
+      }
+    },
+    "json.binaryModelOutput.predictions[].highArousalProbability": {
+      "present_frac": 0.42,
+      "types": {
+        "float": 56
+      }
+    },
+    "json.binaryModelOutput.predictions[].windowStart": {
+      "present_frac": 0.42,
+      "types": {
+        "str": 56
+      },
+      "len": {
+        "median": 23.0,
+        "p05": 22.75,
+        "p95": 23.0
+      }
+    },
+    "json.createdTimestamp": {
+      "present_frac": 1.0,
+      "types": {
+        "str": 50
+      },
+      "len": {
+        "median": 26.0,
+        "p05": 25.0,
+        "p95": 26.0
+      }
+    },
+    "json.emotionTimestamp": {
+      "present_frac": 1.0,
+      "types": {
+        "str": 50
+      },
+      "len": {
+        "median": 26.0,
+        "p05": 23.0,
+        "p95": 26.0
+      }
+    },
+    "json.filledTimestamp": {
+      "present_frac": 1.0,
+      "types": {
+        "str": 50
+      },
+      "len": {
+        "median": 26.0,
+        "p05": 25.0,
+        "p95": 26.0
+      }
+    },
+    "json.participant": {
+      "present_frac": 0.98,
+      "types": {
+        "str": 49
+      },
+      "len": {
+        "median": 28.0,
+        "p05": 28.0,
+        "p95": 28.0
+      }
+    },
+    "json.response": {
+      "present_frac": 1.0,
+      "types": {
+        "dict": 50
+      },
+      "n_keys": {
+        "median": 4.0,
+        "p05": 4.0,
+        "p95": 4.0
+      }
+    },
+    "json.response.arousal": {
+      "present_frac": 1.0,
+      "types": {
+        "int": 50
+      }
+    },
+    "json.response.comments": {
+      "present_frac": 1.0,
+      "types": {
+        "str": 50
+      },
+      "len": {
+        "median": 2.5,
+        "p05": 0.0,
+        "p95": 59.3
+      }
+    },
+    "json.response.intenseEmotion": {
+      "present_frac": 1.0,
+      "types": {
+        "str": 50
+      },
+      "len": {
+        "median": 3.0,
+        "p05": 2.0,
+        "p95": 9.0
+      }
+    },
+    "json.response.valence": {
+      "present_frac": 1.0,
+      "types": {
+        "int": 50
+      }
+    },
+    "json.sessionName": {
+      "present_frac": 1.0,
+      "types": {
+        "str": 50
+      },
+      "len": {
+        "median": 61.0,
+        "p05": 60.0,
+        "p95": 62.0
+      }
+    },
+    "json.source": {
+      "present_frac": 1.0,
+      "types": {
+        "str": 50
+      },
+      "len": {
+        "median": 9.0,
+        "p05": 8.0,
+        "p95": 9.0
+      }
+    },
+    "json.startedTimestamp": {
+      "present_frac": 1.0,
+      "types": {
+        "str": 50
+      },
+      "len": {
+        "median": 26.0,
+        "p05": 25.0,
+        "p95": 26.0
+      }
+    },
+    "json.status": {
+      "present_frac": 1.0,
+      "types": {
+        "str": 50
+      },
+      "len": {
+        "median": 6.0,
+        "p05": 6.0,
+        "p95": 6.0
+      }
+    },
+    "json.type": {
+      "present_frac": 1.0,
+      "types": {
+        "str": 50
+      },
+      "len": {
+        "median": 7.0,
+        "p05": 7.0,
+        "p95": 7.0
+      }
+    },
+    "json.version": {
+      "present_frac": 1.0,
+      "types": {
+        "int": 50
+      }
+    }
+  },
+  "pkl_paths": {
+    "pkl": {
+      "present_frac": 1.0,
+      "types": {
+        "dict": 50
+      },
+      "n_keys": {
+        "median": 8.0,
+        "p05": 7.0,
+        "p95": 8.0
+      }
+    },
+    "pkl.ACC": {
+      "present_frac": 1.0,
+      "types": {
+        "DataFrame": 50
+      },
+      "n_columns": {
+        "median": 3.0,
+        "p05": 3.0,
+        "p95": 3.0
+      },
+      "n_masked_unique": {
+        "median": 3.0,
+        "p05": 3.0,
+        "p95": 3.0
+      },
+      "step_s": {
+        "median": 0.02,
+        "p05": 0.019,
+        "p95": 0.02
+      },
+      "span_s": {
+        "median": 300.975,
+        "p05": 300.972,
+        "p95": 300.9955
+      },
+      "shape": {
+        "dim0": {
+          "median": 15035.0,
+          "p05": 15035.0,
+          "p95": 15036.0
+        },
+        "dim1": {
+          "median": 3.0,
+          "p05": 3.0,
+          "p95": 3.0
+        }
+      },
+      "index_types": {
+        "DatetimeIndex": 50
+      },
+      "index_dtypes": {
+        "datetime64[ns]": 50
+      },
+      "monotonic_frac": 1.0,
+      "columns": {
+        "x": {
+          "present_frac": 1.0,
+          "dtypes": {
+            "float64": 50
+          }
+        },
+        "y": {
+          "present_frac": 1.0,
+          "dtypes": {
+            "float64": 50
+          }
+        },
+        "z": {
+          "present_frac": 1.0,
+          "dtypes": {
+            "float64": 50
+          }
+        }
+      },
+      "n_rare_columns": 0
+    },
+    "pkl.GRAV": {
+      "present_frac": 1.0,
+      "types": {
+        "DataFrame": 50
+      },
+      "n_columns": {
+        "median": 3.0,
+        "p05": 3.0,
+        "p95": 3.0
+      },
+      "n_masked_unique": {
+        "median": 3.0,
+        "p05": 3.0,
+        "p95": 3.0
+      },
+      "step_s": {
+        "median": 0.02,
+        "p05": 0.019,
+        "p95": 0.02
+      },
+      "span_s": {
+        "median": 300.9745,
+        "p05": 300.9709,
+        "p95": 300.995
+      },
+      "shape": {
+        "dim0": {
+          "median": 15035.0,
+          "p05": 15035.0,
+          "p95": 15036.0
+        },
+        "dim1": {
+          "median": 3.0,
+          "p05": 3.0,
+          "p95": 3.0
+        }
+      },
+      "index_types": {
+        "DatetimeIndex": 50
+      },
+      "index_dtypes": {
+        "datetime64[ns]": 50
+      },
+      "monotonic_frac": 1.0,
+      "columns": {
+        "x": {
+          "present_frac": 1.0,
+          "dtypes": {
+            "float64": 50
+          }
+        },
+        "y": {
+          "present_frac": 1.0,
+          "dtypes": {
+            "float64": 50
+          }
+        },
+        "z": {
+          "present_frac": 1.0,
+          "dtypes": {
+            "float64": 50
+          }
+        }
+      },
+      "n_rare_columns": 0
+    },
+    "pkl.GYR": {
+      "present_frac": 1.0,
+      "types": {
+        "DataFrame": 50
+      },
+      "n_columns": {
+        "median": 3.0,
+        "p05": 3.0,
+        "p95": 3.0
+      },
+      "n_masked_unique": {
+        "median": 3.0,
+        "p05": 3.0,
+        "p95": 3.0
+      },
+      "step_s": {
+        "median": 0.02,
+        "p05": 0.019,
+        "p95": 0.02
+      },
+      "span_s": {
+        "median": 300.9745,
+        "p05": 300.9724,
+        "p95": 300.9955
+      },
+      "shape": {
+        "dim0": {
+          "median": 15035.0,
+          "p05": 15035.0,
+          "p95": 15036.0
+        },
+        "dim1": {
+          "median": 3.0,
+          "p05": 3.0,
+          "p95": 3.0
+        }
+      },
+      "index_types": {
+        "DatetimeIndex": 50
+      },
+      "index_dtypes": {
+        "datetime64[ns]": 50
+      },
+      "monotonic_frac": 1.0,
+      "columns": {
+        "x": {
+          "present_frac": 1.0,
+          "dtypes": {
+            "float64": 50
+          }
+        },
+        "y": {
+          "present_frac": 1.0,
+          "dtypes": {
+            "float64": 50
+          }
+        },
+        "z": {
+          "present_frac": 1.0,
+          "dtypes": {
+            "float64": 50
+          }
+        }
+      },
+      "n_rare_columns": 0
+    },
+    "pkl.HRM": {
+      "present_frac": 1.0,
+      "types": {
+        "DataFrame": 50
+      },
+      "n_columns": {
+        "median": 4.0,
+        "p05": 4.0,
+        "p95": 4.0
+      },
+      "n_masked_unique": {
+        "median": 1.0,
+        "p05": 1.0,
+        "p95": 1.0
+      },
+      "step_s": {
+        "median": 0.08,
+        "p05": 0.08,
+        "p95": 0.08
+      },
+      "span_s": {
+        "median": 300.933,
+        "p05": 300.8535,
+        "p95": 300.9375
+      },
+      "shape": {
+        "dim0": {
+          "median": 3759.0,
+          "p05": 3758.0,
+          "p95": 3759.0
+        },
+        "dim1": {
+          "median": 4.0,
+          "p05": 4.0,
+          "p95": 4.0
+        }
+      },
+      "index_types": {
+        "DatetimeIndex": 50
+      },
+      "index_dtypes": {
+        "datetime64[ns]": 50
+      },
+      "monotonic_frac": 1.0,
+      "columns": {
+        "v<1d>": {
+          "present_frac": 1.0,
+          "dtypes": {
+            "float64": 50
+          }
+        }
+      },
+      "n_rare_columns": 0
+    },
+    "pkl.HRM_RAW": {
+      "present_frac": 1.0,
+      "types": {
+        "DataFrame": 50
+      },
+      "n_columns": {
+        "median": 1.0,
+        "p05": 1.0,
+        "p95": 1.0
+      },
+      "n_masked_unique": {
+        "median": 1.0,
+        "p05": 1.0,
+        "p95": 1.0
+      },
+      "step_s": {
+        "median": 0.04,
+        "p05": 0.04,
+        "p95": 0.04
+      },
+      "span_s": {
+        "median": 300.973,
+        "p05": 300.932,
+        "p95": 300.9755
+      },
+      "shape": {
+        "dim0": {
+          "median": 7518.0,
+          "p05": 7517.0,
+          "p95": 7518.0
+        },
+        "dim1": {
+          "median": 1.0,
+          "p05": 1.0,
+          "p95": 1.0
+        }
+      },
+      "index_types": {
+        "DatetimeIndex": 50
+      },
+      "index_dtypes": {
+        "datetime64[ns]": 50
+      },
+      "monotonic_frac": 1.0,
+      "columns": {
+        "light_intensity": {
+          "present_frac": 1.0,
+          "dtypes": {
+            "float64": 50
+          }
+        }
+      },
+      "n_rare_columns": 0
+    },
+    "pkl.LIGHT": {
+      "present_frac": 1.0,
+      "types": {
+        "DataFrame": 49,
+        "NoneType": 1
+      },
+      "n_columns": {
+        "median": 1.0,
+        "p05": 1.0,
+        "p95": 1.0
+      },
+      "n_masked_unique": {
+        "median": 1.0,
+        "p05": 1.0,
+        "p95": 1.0
+      },
+      "step_s": {
+        "median": 1.001,
+        "p05": 1.001,
+        "p95": 1.001
+      },
+      "span_s": {
+        "median": 300.292,
+        "p05": 299.292,
+        "p95": 300.2978
+      },
+      "shape": {
+        "dim0": {
+          "median": 301.0,
+          "p05": 300.0,
+          "p95": 301.0
+        },
+        "dim1": {
+          "median": 1.0,
+          "p05": 1.0,
+          "p95": 1.0
+        }
+      },
+      "index_types": {
+        "DatetimeIndex": 49
+      },
+      "index_dtypes": {
+        "datetime64[ns]": 49
+      },
+      "monotonic_frac": 1.0,
+      "columns": {
+        "light_level": {
+          "present_frac": 1.0,
+          "dtypes": {
+            "float64": 49
+          }
+        }
+      },
+      "n_rare_columns": 0
+    },
+    "pkl.PEDOMETER": {
+      "present_frac": 0.84,
+      "types": {
+        "DataFrame": 42
+      },
+      "n_columns": {
+        "median": 8.0,
+        "p05": 8.0,
+        "p95": 8.0
+      },
+      "n_masked_unique": {
+        "median": 8.0,
+        "p05": 8.0,
+        "p95": 8.0
+      },
+      "step_s": {
+        "median": 43.299,
+        "p05": 0.0316,
+        "p95": 100.3376
+      },
+      "span_s": {
+        "median": 126.179,
+        "p05": 4.2784,
+        "p95": 264.6006
+      },
+      "shape": {
+        "dim0": {
+          "median": 3.0,
+          "p05": 1.0,
+          "p95": 7.95
+        },
+        "dim1": {
+          "median": 8.0,
+          "p05": 8.0,
+          "p95": 8.0
+        }
+      },
+      "index_types": {
+        "DatetimeIndex": 42
+      },
+      "index_dtypes": {
+        "datetime64[ns]": 42
+      },
+      "monotonic_frac": 1.0,
+      "columns": {
+        "calories": {
+          "present_frac": 1.0,
+          "dtypes": {
+            "float64": 42
+          }
+        },
+        "distance": {
+          "present_frac": 1.0,
+          "dtypes": {
+            "float64": 42
+          }
+        },
+        "freq": {
+          "present_frac": 1.0,
+          "dtypes": {
+            "float64": 42
+          }
+        },
+        "running_steps": {
+          "present_frac": 1.0,
+          "dtypes": {
+            "float64": 42
+          }
+        },
+        "speed": {
+          "present_frac": 1.0,
+          "dtypes": {
+            "float64": 42
+          }
+        },
+        "state": {
+          "present_frac": 1.0,
+          "dtypes": {
+            "float64": 42
+          }
+        },
+        "steps": {
+          "present_frac": 1.0,
+          "dtypes": {
+            "float64": 42
+          }
+        },
+        "walking_steps": {
+          "present_frac": 1.0,
+          "dtypes": {
+            "float64": 42
+          }
+        }
+      },
+      "n_rare_columns": 0
+    },
+    "pkl.PRESSURE": {
+      "present_frac": 1.0,
+      "types": {
+        "DataFrame": 50
+      },
+      "n_columns": {
+        "median": 4.0,
+        "p05": 4.0,
+        "p95": 4.0
+      },
+      "n_masked_unique": {
+        "median": 1.0,
+        "p05": 1.0,
+        "p95": 1.0
+      },
+      "step_s": {
+        "median": 1.001,
+        "p05": 1.001,
+        "p95": 1.001
+      },
+      "span_s": {
+        "median": 300.293,
+        "p05": 299.2899,
+        "p95": 300.2976
+      },
+      "shape": {
+        "dim0": {
+          "median": 301.0,
+          "p05": 300.0,
+          "p95": 301.0
+        },
+        "dim1": {
+          "median": 4.0,
+          "p05": 4.0,
+          "p95": 4.0
+        }
+      },
+      "index_types": {
+        "DatetimeIndex": 50
+      },
+      "index_dtypes": {
+        "datetime64[ns]": 50
+      },
+      "monotonic_frac": 1.0,
+      "columns": {
+        "v<1d>": {
+          "present_frac": 1.0,
+          "dtypes": {
+            "float64": 50
+          }
+        }
+      },
+      "n_rare_columns": 0
+    }
+  }
+}

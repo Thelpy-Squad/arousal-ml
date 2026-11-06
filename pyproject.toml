@@ -1,0 +1,17 @@
+[project]
+name = "uni-ml-project"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+  "pandas",
+  "pyarrow",
+  "openpyxl",
+  "numpy",
+  "scikit-learn",
+  "matplotlib",
+  "ipykernel",
+  "pytest",
+]
+
+[tool.uv]
+package = false

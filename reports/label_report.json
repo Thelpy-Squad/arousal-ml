@@ -1,0 +1,526 @@
+{
+  "counts": {
+    "n_events": 17532,
+    "n_json_outside_event_level": 0,
+    "n_parse_errors": {},
+    "n_persons": 152,
+    "n_groups": 7,
+    "events_per_group": {
+      "group_1": 2563,
+      "group_2": 1924,
+      "group_3": 3414,
+      "group_4": 2572,
+      "group_5": 2715,
+      "group_6": 3154,
+      "group_7": 1190
+    },
+    "persons_per_group": {
+      "group_1": 24,
+      "group_2": 19,
+      "group_3": 26,
+      "group_4": 22,
+      "group_5": 23,
+      "group_6": 26,
+      "group_7": 12
+    }
+  },
+  "participant_consistency": {
+    "n_participant_values": 139,
+    "frac_persons_with_one_participant": 0.9211,
+    "frac_participants_with_one_person": 0.9928
+  },
+  "arousal": {
+    "n": 17532,
+    "missing_frac": 0.0,
+    "dtype_kind": "int",
+    "mean": 57.8261,
+    "std": 19.4388,
+    "p01": 9.0,
+    "p05": 25.0,
+    "p25": 50.0,
+    "median": 55.0,
+    "p75": 71.0,
+    "p95": 92.0,
+    "p99": 100.0,
+    "histogram": {
+      "mode": "bins",
+      "counts": {
+        "-inf..9.0": 165,
+        "9.0..13.55": 128,
+        "13.55..18.1": 192,
+        "18.1..22.65": 231,
+        "22.65..27.2": 363,
+        "27.2..31.75": 436,
+        "31.75..36.3": 676,
+        "36.3..40.85": 689,
+        "40.85..45.4": 702,
+        "45.4..49.95": 207,
+        "49.95..54.5": 4827,
+        "54.5..59.05": 1029,
+        "59.05..63.6": 1256,
+        "63.6..68.15": 1495,
+        "68.15..72.7": 1223,
+        "72.7..77.25": 1111,
+        "77.25..81.8": 817,
+        "81.8..86.35": 664,
+        "86.35..90.9": 360,
+        "90.9..95.45": 260,
+        "95.45..inf": 701
+      }
+    },
+    "share_at_scale_midpoint_candidates": {
+      "eq_0": 0.0043,
+      "eq_50": 0.2602
+    },
+    "types": {
+      "int": 17532,
+      "float": 0,
+      "str": 0,
+      "bool": 0,
+      "none": 0,
+      "other": 0
+    }
+  },
+  "valence": {
+    "n": 17532,
+    "missing_frac": 0.0,
+    "dtype_kind": "int",
+    "mean": 58.0923,
+    "std": 21.6828,
+    "p01": 3.0,
+    "p05": 20.0,
+    "p25": 50.0,
+    "median": 56.0,
+    "p75": 74.0,
+    "p95": 96.0,
+    "p99": 100.0,
+    "histogram": {
+      "mode": "bins",
+      "counts": {
+        "-inf..3.0": 175,
+        "3.0..7.85": 69,
+        "7.85..12.7": 155,
+        "12.7..17.55": 266,
+        "17.55..22.4": 381,
+        "22.4..27.25": 500,
+        "27.25..32.1": 718,
+        "32.1..36.95": 573,
+        "36.95..41.8": 772,
+        "41.8..46.65": 426,
+        "46.65..51.5": 4342,
+        "51.5..56.35": 410,
+        "56.35..61.2": 910,
+        "61.2..66.05": 1272,
+        "66.05..70.9": 1179,
+        "70.9..75.75": 1409,
+        "75.75..80.6": 1270,
+        "80.6..85.45": 922,
+        "85.45..90.3": 589,
+        "90.3..95.15": 313,
+        "95.15..inf": 881
+      }
+    },
+    "share_at_scale_midpoint_candidates": {
+      "eq_0": 0.0087,
+      "eq_50": 0.2373
+    },
+    "types": {
+      "int": 17532,
+      "float": 0,
+      "str": 0,
+      "bool": 0,
+      "none": 0,
+      "other": 0
+    }
+  },
+  "joint": {
+    "n_pairs": 17532,
+    "spearman_arousal_valence": 0.2409,
+    "counts_arousal_by_valence": [
+      [
+        34,
+        46,
+        63,
+        49,
+        141,
+        33,
+        44,
+        43,
+        17,
+        15
+      ],
+      [
+        15,
+        49,
+        84,
+        86,
+        136,
+        42,
+        62,
+        72,
+        37,
+        null
+      ],
+      [
+        null,
+        35,
+        118,
+        139,
+        226,
+        104,
+        208,
+        194,
+        49,
+        26
+      ],
+      [
+        null,
+        30,
+        83,
+        168,
+        249,
+        259,
+        320,
+        204,
+        49,
+        18
+      ],
+      [
+        52,
+        70,
+        144,
+        173,
+        3330,
+        235,
+        414,
+        365,
+        122,
+        129
+      ],
+      [
+        null,
+        37,
+        109,
+        237,
+        209,
+        428,
+        576,
+        483,
+        159,
+        38
+      ],
+      [
+        25,
+        83,
+        225,
+        298,
+        220,
+        122,
+        558,
+        700,
+        372,
+        115
+      ],
+      [
+        45,
+        128,
+        228,
+        133,
+        148,
+        62,
+        168,
+        483,
+        352,
+        181
+      ],
+      [
+        55,
+        103,
+        105,
+        47,
+        69,
+        25,
+        77,
+        98,
+        274,
+        171
+      ],
+      [
+        140,
+        66,
+        59,
+        15,
+        40,
+        null,
+        24,
+        37,
+        80,
+        490
+      ]
+    ],
+    "arousal_edges": [
+      9.0,
+      18.1,
+      27.2,
+      36.3,
+      45.4,
+      54.5,
+      63.6,
+      72.7,
+      81.8,
+      90.9,
+      100.0
+    ],
+    "valence_edges": [
+      3.0,
+      12.7,
+      22.4,
+      32.1,
+      41.8,
+      51.5,
+      61.2,
+      70.9,
+      80.6,
+      90.3,
+      100.0
+    ]
+  },
+  "per_person": {
+    "n_persons_used": 151,
+    "n_persons_excluded": 1,
+    "arousal_person_median": {
+      "median": 54.0,
+      "p05": 44.0,
+      "p95": 75.0
+    },
+    "arousal_person_std": {
+      "median": 17.5546,
+      "p05": 8.1332,
+      "p95": 25.8634
+    },
+    "arousal_between_person_var_share": 0.1546,
+    "valence_person_median": {
+      "median": 56.5,
+      "p05": 50.0,
+      "p95": 81.5
+    },
+    "valence_person_std": {
+      "median": 18.7038,
+      "p05": 10.2871,
+      "p95": 29.899
+    },
+    "valence_between_person_var_share": 0.1491
+  },
+  "categories": {
+    "intenseEmotion": {
+      "n_unique": 3,
+      "counts": {
+        "NO": 8269,
+        "YES": 7367,
+        "DONT_KNOW": 1895
+      },
+      "n_common_not_shown": 0,
+      "n_rare_categories": 0,
+      "rows_in_rare": 0
+    },
+    "status": {
+      "n_unique": 1,
+      "counts": {
+        "FILLED": 17532
+      },
+      "n_common_not_shown": 0,
+      "n_rare_categories": 0,
+      "rows_in_rare": 0
+    },
+    "type": {
+      "n_unique": 1,
+      "counts": {
+        "EMOTION": 17532
+      },
+      "n_common_not_shown": 0,
+      "n_rare_categories": 0,
+      "rows_in_rare": 0
+    },
+    "source": {
+      "n_unique": 3,
+      "counts": {
+        "SCHEDULED": 10845,
+        "ML_MODEL": 4857,
+        "SELF_TRIGGERED": 1830
+      },
+      "n_common_not_shown": 0,
+      "n_rare_categories": 0,
+      "rows_in_rare": 0
+    },
+    "version": {
+      "n_unique": 1,
+      "counts": {
+        "7": 17532
+      },
+      "n_common_not_shown": 0,
+      "n_rare_categories": 0,
+      "rows_in_rare": 0
+    }
+  },
+  "comments": {
+    "empty_or_missing_frac": 0.514
+  },
+  "binary_model_output": {
+    "present_frac": 0.277,
+    "high_arousal_probability_frac_among_present": 1.0
+  },
+  "timing": {
+    "parse_ok_frac": {
+      "emotion": 1.0,
+      "created": 1.0,
+      "started": 1.0,
+      "filled": 1.0
+    },
+    "tz_aware_frac": {
+      "emotion": 0.0,
+      "created": 0.0,
+      "started": 0.0,
+      "filled": 0.0
+    },
+    "epoch_unit": {
+      "emotion": null,
+      "created": null,
+      "started": null,
+      "filled": null
+    },
+    "types": {
+      "emotion": {
+        "int": 0,
+        "float": 0,
+        "str": 17532,
+        "bool": 0,
+        "none": 0,
+        "other": 0
+      },
+      "created": {
+        "int": 0,
+        "float": 0,
+        "str": 17532,
+        "bool": 0,
+        "none": 0,
+        "other": 0
+      },
+      "started": {
+        "int": 0,
+        "float": 0,
+        "str": 17532,
+        "bool": 0,
+        "none": 0,
+        "other": 0
+      },
+      "filled": {
+        "int": 0,
+        "float": 0,
+        "str": 17532,
+        "bool": 0,
+        "none": 0,
+        "other": 0
+      }
+    },
+    "delta_s": {
+      "created_minus_emotion": {
+        "median": 143.2002,
+        "p05": 0.0,
+        "p95": 281.0
+      },
+      "started_minus_emotion": {
+        "median": 205.3283,
+        "p05": 0.2431,
+        "p95": 799.1546
+      },
+      "filled_minus_emotion": {
+        "median": 227.6544,
+        "p05": 14.054,
+        "p95": 837.1118
+      },
+      "filled_minus_started": {
+        "median": 11.8994,
+        "p05": 2.6276,
+        "p95": 66.9781
+      }
+    },
+    "emotion_hour_counts": {
+      "0": 57,
+      "1": "suppressed",
+      "2": "suppressed",
+      "3": "suppressed",
+      "4": "suppressed",
+      "5": 35,
+      "6": 181,
+      "7": 413,
+      "8": 748,
+      "9": 1071,
+      "10": 1375,
+      "11": 1514,
+      "12": 1643,
+      "13": 1744,
+      "14": 1802,
+      "15": 1593,
+      "16": 1425,
+      "17": 1182,
+      "18": 903,
+      "19": 697,
+      "20": 472,
+      "21": 292,
+      "22": 222,
+      "23": 102
+    },
+    "emotion_weekday_counts": {
+      "0": 2536,
+      "1": 2483,
+      "2": 2408,
+      "3": 2575,
+      "4": 2647,
+      "5": 2456,
+      "6": 2427
+    },
+    "span_days_p01_p99": 282
+  },
+  "window_offset": {
+    "n_candidates": 17418,
+    "n_sampled": 300,
+    "n_used": 300,
+    "n_errors": {},
+    "start_minus_emotion_s": {
+      "median": -149.9897,
+      "p05": -150.5659,
+      "p95": -119.8059
+    },
+    "end_minus_emotion_s": {
+      "median": 150.2898,
+      "p05": 149.7094,
+      "p95": 180.4254
+    },
+    "start_minus_started_s": {
+      "median": -356.3317,
+      "p05": -1016.2545,
+      "p95": -150.3079
+    },
+    "end_minus_started_s": {
+      "median": -56.0807,
+      "p05": -715.9614,
+      "p95": 149.8529
+    },
+    "start_minus_filled_s": {
+      "median": -382.1009,
+      "p05": -1043.7082,
+      "p95": -163.2277
+    },
+    "end_minus_filled_s": {
+      "median": -82.8011,
+      "p05": -743.4152,
+      "p95": 130.4572
+    },
+    "window_duration_s": {
+      "median": 300.293,
+      "p05": 300.2099,
+      "p95": 300.296
+    },
+    "median_offset_mod_3600_s": 150.2898
+  }
+}
