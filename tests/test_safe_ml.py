@@ -3,6 +3,7 @@ touches data/. Also checks that no row value leaks into the reports."""
 import enum
 import hashlib
 import json
+import os
 import pickle
 import sys
 from pathlib import Path
@@ -881,3 +882,345 @@ def test_joint_heatmap_is_log_scaled_and_hidden_cells_stay_grey():
     assert fig.axes[0].images[0].norm.vmin == 10.0  # no zero cell: the smallest shown count
     fig.canvas.draw()
     plt.close("all")
+
+
+# ---------------------------------------------------------------------------
+# Step 3: feature table (section 10) and its quality report (section 11). SYNTHETIC events only.
+# ---------------------------------------------------------------------------
+from test_sensor_features import EMOTION, synthetic_window  # noqa: E402
+
+# (person, i-group, participant): p0 and p4 share a participant, p9 has none
+FEATURE_PEOPLE = [("p0", "i01", "partA"), ("p1", "i01", "partB"), ("p2", "i02", "partC"),
+                  ("p3", "i02", "partD"), ("p4", "i01", "partA"), ("p5", "i02", "partE"),
+                  ("p6", "i01", "partF"), ("p7", "i02", "partG"), ("p8", "i01", "partH"),
+                  ("p9", "i02", None)]
+AROUSAL = [80, 20, 50, 58, 75, 25]  # per event index j: above 50, below, 50, middle square, above, below
+VALENCE = [70, 30, 50, 45, 50, 90]  # (50, 50) and (58, 45) are in the middle square, (75, 50) is not
+SPECIAL = {("p3", 5): "corrupt", ("p2", 3): "acc", ("p1", 4): "light", ("p9", 5): "tiny"}
+
+
+def _person_hash(name: str) -> str:
+    return hashlib.md5(f"person-{name}".encode()).hexdigest()
+
+
+def _leak_strings() -> list:
+    return ["secretcomment", "secretsession",
+            *(p for _, _, p in FEATURE_PEOPLE if p is not None),
+            *(_person_hash(name) for name, _, _ in FEATURE_PEOPLE)]
+
+
+def _feature_tree(root: Path, people=FEATURE_PEOPLE) -> None:
+    """Persons with six events each, in the real layout root/<i-group>/<person>/<event>/.
+
+    Injected effect: PPG at 1.5 Hz (90 bpm) when arousal is above 50, 1.0 Hz (60 bpm) below, 1.25 Hz
+    at 50. SPECIAL events: a corrupt pickle, an ACC with wrong columns, a LIGHT None, a tiny pickle
+    (not a candidate). Person p1 also has a folder without JSON.
+    """
+    for name, ig, participant in people:
+        person_dir = root / ig / _person_hash(name)
+        for j in range(len(AROUSAL)):
+            arousal, valence = AROUSAL[j], VALENCE[j]
+            event = person_dir / f"e{j:02d}"
+            event.mkdir(parents=True)
+            payload = {"source": ["SCHEDULED", "ML_MODEL", "SELF_TRIGGERED"][j % 3],
+                       "status": "FILLED", "type": "EMOTION", "version": 7,
+                       "emotionTimestamp": (EMOTION + pd.Timedelta(days=int(name[1:]), hours=j)).strftime(
+                           "%Y-%m-%dT%H:%M:%S.000"),
+                       "sessionName": f"secretsession-{name}-{j}",
+                       "response": {"arousal": arousal, "valence": valence,
+                                    "intenseEmotion": ["YES", "NO", "DONT_KNOW"][j % 3],
+                                    "comments": f"secretcomment-{name}-{j}"},
+                       "binaryModelOutput": None}
+            if participant is not None:
+                payload["participant"] = participant
+            (event / f"e{j:02d}.json").write_text(json.dumps(payload))
+            special = SPECIAL.get((name, j))
+            if special == "corrupt":  # counted as an error, not raised
+                (event / "data.pkl").write_bytes(b"not a pickle " * 200)
+                continue
+            hz = 1.5 if arousal > 50 else 1.25 if arousal == 50 else 1.0
+            window = synthetic_window(hz=hz, seed=int(name[1:]) * 10 + j)
+            if special == "acc":  # ACC with wrong columns: err_ACC = 1
+                window["ACC"] = window["ACC"].rename(columns={"x": "a"})
+            if special == "light":  # no LIGHT: light_missing = 1
+                window["LIGHT"] = None
+            if special == "tiny":  # not a candidate event
+                window = {}
+            with open(event / "data.pkl", "wb") as f:
+                pickle.dump(window, f)
+    if any(name == "p1" for name, _, _ in people):
+        no_json = root / "i01" / _person_hash("p1") / "no_json"
+        no_json.mkdir(parents=True)
+        with open(no_json / "data.pkl", "wb") as f:
+            pickle.dump({}, f)
+
+
+class _CrashOnLoad:
+    """Pickles to a call of os._exit: loading it in a worker ends that worker."""
+
+    def __reduce__(self):
+        return (os._exit, (7,))
+
+
+def _write_plain_pkl(path: Path, kind: str = "ok") -> None:
+    if kind == "corrupt":
+        path.write_bytes(b"not a pickle " * 200)
+    elif kind == "crash":
+        with open(path, "wb") as f:
+            pickle.dump(_CrashOnLoad(), f)
+    else:
+        with open(path, "wb") as f:
+            pickle.dump({}, f)
+
+
+def _plain_tree(root: Path, persons: int, events: int, kinds: dict | None = None) -> None:
+    """Cheap events: every window is an empty dict (NaN features, one row each). kinds maps
+    (person index, event index) to "corrupt" or "crash"."""
+    kinds = kinds or {}
+    for p in range(persons):
+        person_dir = root / ("i01" if p % 2 == 0 else "i02") / _person_hash(f"plain{p}")
+        for j in range(events):
+            event = person_dir / f"e{j:02d}"
+            event.mkdir(parents=True)
+            (event / f"e{j:02d}.json").write_text(json.dumps({
+                "participant": f"plain{p}", "response": {"arousal": 60, "valence": 40},
+                "emotionTimestamp": (EMOTION + pd.Timedelta(hours=j)).strftime("%Y-%m-%dT%H:%M:%S.000")}))
+            _write_plain_pkl(event / "data.pkl", kinds.get((p, j), "ok"))
+
+
+@pytest.fixture(scope="module")
+def feature_tree(tmp_path_factory):
+    root = tmp_path_factory.mktemp("feature_tree") / "root"
+    _feature_tree(root)
+    return root
+
+
+def test_build_features_gives_the_same_table_for_one_and_two_workers(feature_tree, tmp_path):
+    one = sm.build_features(feature_tree, tmp_path / "one" / "features.parquet", n_jobs=1, chunk_size=20)
+    two = sm.build_features(feature_tree, tmp_path / "two" / "features.parquet", n_jobs=2, chunk_size=20)
+    pd.testing.assert_frame_equal(pd.read_parquet(one["out_path"]), pd.read_parquet(two["out_path"]))
+    assert one["n_candidates"] == 59 and one["n_written"] == 58  # the tiny pickle is not a candidate
+    assert one["n_errors"] == {"total": "suppressed"}  # the corrupt pickle is counted, not raised
+    assert one["n_groups"] == 9 and one["n_folders"] == 10  # p0 and p4 share a participant
+    assert one["n_chunks_recorded"] == 3 and one["n_chunks_retry_pending"] == 0
+
+
+def test_resume_after_a_partial_run_gives_the_same_table(feature_tree, tmp_path):
+    out = tmp_path / "resume" / "features.parquet"
+    parts = tmp_path / "resume" / "features_parts"
+    partial = sm.build_features(feature_tree, out, n_jobs=1, chunk_size=20, limit=25)  # chunks 0-19, 20-24
+    assert partial["n_processed"] == 25
+    first_mtime = (parts / "part_00000.parquet").stat().st_mtime_ns
+    full = sm.build_features(feature_tree, out, n_jobs=1, chunk_size=20)
+    assert (parts / "part_00000.parquet").stat().st_mtime_ns == first_mtime  # finished chunks are reused
+    fresh = sm.build_features(feature_tree, tmp_path / "fresh" / "features.parquet", n_jobs=1, chunk_size=20)
+    resumed = pd.read_parquet(out)
+    pd.testing.assert_frame_equal(resumed, pd.read_parquet(fresh["out_path"]))
+    assert resumed["event_idx"].is_unique and len(resumed) == full["n_written"] == 58
+
+
+def test_table_and_manifest_hold_no_hash_participant_comment_or_session(feature_tree, tmp_path):
+    res = sm.build_features(feature_tree, tmp_path / "leak" / "features.parquet", n_jobs=1, chunk_size=20)
+    out = Path(res["out_path"])
+    df = pd.read_parquet(out)
+    manifest = (out.parent / "features_parts" / "manifest.json").read_text()
+    text = "\n".join([*df.columns, *df["intense_emotion"].dropna().unique(),
+                      *df["source"].dropna().unique(), json.dumps(res), manifest])
+    raw = out.read_bytes()
+    for leak in _leak_strings():
+        assert leak not in text, leak
+        assert leak.encode() not in raw, leak
+
+
+def test_make_labels_cut_and_the_equal_rule():
+    df = pd.DataFrame({"arousal": [49.0, 50.0, 51.0, np.nan, 50.0, 70.0],
+                       "valence": [50.0, 50.0, 50.0, 50.0, 10.0, 45.0]})
+    out = sm.make_labels(df)
+    np.testing.assert_array_equal(out["label_high"].to_numpy(), [0.0, np.nan, 1.0, np.nan, np.nan, 1.0])
+    assert out["in_middle"].tolist() == [True, True, True, False, False, False]  # both axes in [40, 60]
+    assert "in_middle" not in df.columns  # the input is not changed
+    loose = sm.make_labels(df, drop_equal=False)
+    np.testing.assert_array_equal(loose["label_high"].to_numpy(), [0.0, 0.0, 1.0, np.nan, 0.0, 1.0])
+
+
+def test_groups_labels_and_flags_are_right(feature_tree, tmp_path):
+    res = sm.build_features(feature_tree, tmp_path / "groups" / "features.parquet", n_jobs=1, chunk_size=20)
+    df = pd.read_parquet(res["out_path"])
+    paths = sorted(str(feature_tree / ig / _person_hash(name)) for name, ig, _ in FEATURE_PEOPLE)
+    key = {path: i for i, path in enumerate(paths)}  # folder_key: position of the folder in sorted order
+    group = {name: set(df.loc[df["folder_key"] == key[str(feature_tree / ig / _person_hash(name))], "group_id"])
+             for name, ig, _ in FEATURE_PEOPLE}
+    assert all(len(g) == 1 for g in group.values())  # one group per folder
+    assert group["p0"] == group["p4"]  # the shared participant joins them
+    singles = ("p1", "p2", "p3", "p5", "p6", "p7", "p8", "p9")
+    assert len({next(iter(group[n])) for n in ("p0", *singles)}) == 9
+    assert "in_middle" not in df.columns and "label_high" not in df.columns  # made at load time
+    labelled = sm.make_labels(df)
+    a, v = labelled["arousal"], labelled["valence"]
+    assert (labelled.loc[a > 50, "label_high"] == 1).all() and (labelled.loc[a < 50, "label_high"] == 0).all()
+    assert labelled.loc[a == 50, "label_high"].isna().all()
+    assert (labelled["in_middle"] == (a.between(40, 60) & v.between(40, 60))).all()
+    assert labelled["in_middle"].sum() > 0
+    assert set(df["i_group"]) == {1, 2} and df["hour"].between(0, 23).all()
+    assert df["err_ACC"].sum() == 1 and df["err_GRAV"].sum() == 0 and df["err_motion"].sum() == 1
+    assert df["err_ppg"].sum() == 0
+    assert df["light_missing"].sum() == 1 and df["ped_missing"].sum() == 0
+
+
+def test_feature_sets_and_the_pre_only_set(feature_tree, tmp_path):
+    res = sm.build_features(feature_tree, tmp_path / "sets" / "features.parquet", n_jobs=1, chunk_size=20)
+    cols = list(pd.read_parquet(res["out_path"]).columns)
+    sets = sm.feature_sets(cols)
+    assert not set(sets["all"]) & set(sm.NON_FEATURES)
+    assert "hour" not in sets["all"] and "err_ACC" in sets["all"]
+    pre = sets["pre_only"]
+    for name in ("light_mean_pre", "cov_HRM_RAW_pre", "gapmax_HRM_RAW_pre_s", "motion_active_frac_early",
+                 "hrm_v1_mean_pre"):
+        assert name in pre, name
+    assert all(c.endswith(("_pre", "_early", "_pre_s", "_early_s")) for c in pre)
+    assert not any(c.startswith(("missing_", "err_")) or "post" in c for c in pre)
+    assert sm.feature_sets(["a_pre", "b", "hour", "in_middle"]) == {"all": ["a_pre", "b"], "pre_only": ["a_pre"]}
+
+
+def test_cached_parts_are_reused_and_a_code_change_redoes_them(tmp_path, monkeypatch):
+    root = tmp_path / "root"
+    _plain_tree(root, persons=2, events=10)
+    out = tmp_path / "code" / "features.parquet"
+    calls = []
+    real = sm._event_row
+    monkeypatch.setattr(sm, "_event_row", lambda job: (calls.append(job[0]), real(job))[1])
+    kw = dict(n_jobs=1, chunk_size=10, small_pkl_bytes=0)
+    sm.build_features(root, out, **kw)
+    assert len(calls) == 20
+    calls.clear()
+    sm.build_features(root, out, **kw)
+    assert calls == []  # same code: every chunk is reused
+    monkeypatch.setattr(sm, "_code_hash", lambda: "edited source")
+    again = sm.build_features(root, out, **kw)
+    assert len(calls) == 20 and again["n_written"] == 20  # a code edit invalidates the parts
+    manifest = json.loads((tmp_path / "code" / "features_parts" / "manifest.json").read_text())
+    assert manifest["code_hash"] == "edited source"
+
+
+def test_io_failure_is_not_recorded_and_a_clean_rerun_fills_it(tmp_path, monkeypatch):
+    root = tmp_path / "root"
+    _plain_tree(root, persons=4, events=10)
+    out = tmp_path / "io" / "features.parquet"
+    real_load = pickle.load
+
+    def flaky(f, *args, **kwargs):  # events e00, e01 and e02 of every person fail to read
+        if f.name.endswith(("e00/data.pkl", "e01/data.pkl", "e02/data.pkl")):
+            raise FileNotFoundError(2, "injected fault", f.name)
+        return real_load(f, *args, **kwargs)
+
+    monkeypatch.setattr(pickle, "load", flaky)
+    kw = dict(n_jobs=1, chunk_size=10, small_pkl_bytes=0)
+    faulty = sm.build_features(root, out, **kw)
+    assert faulty["n_chunks_retry_pending"] == 4 and faulty["n_chunks_recorded"] == 0
+    assert faulty["n_written"] == 0 and faulty["n_errors"] == {"FileNotFoundError": 12}
+    assert not list((tmp_path / "io" / "features_parts").glob("part_*.parquet"))
+    manifest = json.loads((tmp_path / "io" / "features_parts" / "manifest.json").read_text())
+    assert manifest["chunks"] == {}
+    monkeypatch.undo()
+    clean = sm.build_features(root, out, **kw)
+    assert clean["n_chunks_retry_pending"] == 0 and clean["n_written"] == 40
+    fresh = sm.build_features(root, tmp_path / "fresh" / "features.parquet", **kw)
+    pd.testing.assert_frame_equal(pd.read_parquet(out), pd.read_parquet(fresh["out_path"]))
+
+
+def test_a_chunk_with_more_than_five_percent_bad_events_is_redone(tmp_path):
+    root = tmp_path / "root"
+    _plain_tree(root, persons=1, events=20, kinds={(0, 3): "corrupt", (0, 7): "corrupt"})
+    out = tmp_path / "bad" / "features.parquet"
+    kw = dict(n_jobs=1, chunk_size=20, small_pkl_bytes=0)
+    two = sm.build_features(root, out, **kw)  # 2 of 20 = 10%: not recorded
+    assert two["n_chunks_retry_pending"] == 1 and two["n_written"] == 0
+    _write_plain_pkl(root / "i01" / _person_hash("plain0") / "e03" / "data.pkl")  # repaired
+    one = sm.build_features(root, out, **kw)  # 1 of 20 = 5%: recorded
+    assert one["n_chunks_retry_pending"] == 0 and one["n_written"] == 19
+    manifest = json.loads((tmp_path / "bad" / "features_parts" / "manifest.json").read_text())
+    assert manifest["chunks"]["0"]["errors"] == {"UnpicklingError": 1}
+
+
+def test_a_worker_crash_is_one_error_and_the_chunk_completes(tmp_path):
+    root = tmp_path / "root"
+    _plain_tree(root, persons=1, events=40, kinds={(0, 11): "crash"})
+    out = tmp_path / "crash" / "features.parquet"
+    res = sm.build_features(root, out, n_jobs=2, chunk_size=41, small_pkl_bytes=0)
+    assert res["n_written"] == 39 and res["n_chunks_retry_pending"] == 0
+    assert res["n_errors"] == {"total": "suppressed"}
+    manifest = json.loads((tmp_path / "crash" / "features_parts" / "manifest.json").read_text())
+    assert manifest["chunks"]["0"]["errors"] == {"WorkerCrashed": 1}
+
+
+def test_keyboard_interrupt_is_reraised_after_a_count_line(tmp_path, monkeypatch, capsys):
+    root = tmp_path / "root"
+    _plain_tree(root, persons=1, events=10)
+    real = sm._event_row
+    calls = {"n": 0}
+
+    def interrupted(job):
+        calls["n"] += 1
+        if calls["n"] == 3:
+            raise KeyboardInterrupt
+        return real(job)
+
+    monkeypatch.setattr(sm, "_event_row", interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        sm.build_features(root, tmp_path / "ki" / "features.parquet", n_jobs=1, chunk_size=4,
+                          small_pkl_bytes=0)
+    assert "build_features: interrupted after 0/10 events, 0 chunks kept" in capsys.readouterr().out
+
+
+def test_progress_lines_count_only(feature_tree, tmp_path, capsys):
+    sm.build_features(feature_tree, tmp_path / "progress" / "features.parquet", n_jobs=1, chunk_size=25)
+    lines = capsys.readouterr().out.splitlines()
+    assert len(lines) == 3  # 59 events in chunks of 25
+    assert lines[0].startswith("build_features: 25/59 events, ") and lines[0].endswith(" errors")
+    assert lines[-1] == "build_features: 59/59 events, 1 errors"
+
+
+def test_quality_report_is_aggregates_and_shows_the_injected_effect(feature_tree, tmp_path, monkeypatch):
+    monkeypatch.setattr(sm, "REPORTS", tmp_path / "reports")
+    res = sm.build_features(feature_tree, tmp_path / "quality" / "features.parquet", n_jobs=1, chunk_size=20)
+    rep = sm.feature_quality_report(res["out_path"])
+    text = json.dumps(rep)  # JSON-serialisable: no NaN, no numpy types
+    for leak in _leak_strings():
+        assert leak not in text, leak
+    assert rep["features"]["ppg_hr_mean_all"]["auc_label_high"] > 0.7
+    assert "ppg_hr_mean_all" in [t["feature"] for t in rep["top_auc"]["all"]]
+    assert isinstance(rep["top_auc"]["pre_only"], list) and rep["top_auc"]["pre_only"]
+    top10 = [t["feature"] for t in rep["top_auc"]["all"][:10]]
+    assert list(rep["auc_by_source"]) == top10
+    assert set(rep["auc_by_source"]["ppg_hr_mean_all"]) == {"ML_MODEL", "SCHEDULED", "SELF_TRIGGERED"}
+    assert rep["counts"]["n_folder_key"] == 10 and rep["counts"]["rows_in_middle"] > 0
+    assert set(rep["hrm_columns"]) == {"v1", "v2", "v3", "v4"}
+    assert set(rep["pressure_columns"]) == {"v1", "v2", "v3", "v4"}
+    assert rep["coverage"]["HRM_RAW"]["share_cov_below_0_8"] == 0.0
+    assert set(rep["exertion"]["spearman_motion_vs_heart_rate"]) == {"motion_active_frac_all",
+                                                                    "motion_active_frac_pre"}
+    sm.save_report(rep, "feature_quality")
+    assert json.loads((tmp_path / "reports" / "feature_quality.json").read_text()) == rep
+
+
+def test_quality_gates_on_persons_not_only_rows(tmp_path, monkeypatch):
+    monkeypatch.setattr(sm, "REPORTS", tmp_path)
+    root = tmp_path / "root"
+    _feature_tree(root, people=FEATURE_PEOPLE[:3])  # three persons: under K, although the rows are many
+    res = sm.build_features(root, tmp_path / "few" / "features.parquet", n_jobs=1, chunk_size=20)
+    rep = sm.feature_quality_report(res["out_path"])
+    assert rep["counts"]["rows"] > 10 and rep["counts"]["n_folder_key"] == 3
+    assert rep["features"]["ppg_hr_mean_all"]["auc_label_high"] == {"suppressed": "fewer than 10 values"}
+    assert rep["features"]["ppg_hr_mean_all"]["p50"] == {"suppressed": "fewer than 10 values"}
+    assert rep["top_auc"]["all"] == []
+
+
+def test_empty_feature_table_gives_suppressed_report(tmp_path, monkeypatch):
+    monkeypatch.setattr(sm, "REPORTS", tmp_path)
+    res = sm.build_features(tmp_path / "missing_root", tmp_path / "empty" / "features.parquet", n_jobs=1)
+    assert res["n_candidates"] == 0 and res["n_written"] == 0 and res["n_errors"] == {}
+    assert res["n_chunks_retry_pending"] == 0
+    rep = sm.feature_quality_report(res["out_path"])
+    json.dumps(rep)
+    assert rep["counts"]["rows"] == 0
+    assert rep["features"]["ppg_hr_mean_all"]["p50"] == {"suppressed": "fewer than 10 values"}

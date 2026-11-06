@@ -16,20 +16,29 @@ What counts as leaking a row (and is avoided below):
 """
 from __future__ import annotations
 
+import builtins
 import datetime
 import enum
+import hashlib
+import inspect
 import json
+import multiprocessing
 import os
 import pickle
 import random
 import re
+import sys
 import time
 import types
 from collections import Counter, defaultdict
+from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures.process import BrokenProcessPool
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
+
+import sensor_features as sf
 
 K = 10  # minimum group size before any aggregate is reported
 
@@ -1696,3 +1705,538 @@ def plot_label_report(rep: dict) -> list:
             _plot_joint(rep),
             _plot_window(rep)]
     return [f for f in figs if f is not None]
+
+# ---------------------------------------------------------------------------
+# 10. Feature extraction (step 3): one row per event, written as parquet
+# ---------------------------------------------------------------------------
+# An event is a folder exactly three levels below root, with exactly one *.json and a data.pkl of at
+# least small_pkl_bytes. event_idx is the position of the event in the sorted list. A part holds the
+# features and arousal and valence only; make_labels adds the labels at load time. A chunk is recorded
+# in the manifest when no event failed on I/O and at most 5% failed. Otherwise its part is deleted and
+# the chunk is redone on the next run. Only counts are returned or printed. Never written: hashes,
+# participant strings, comments, session names, binaryModelOutput, folder names. The participant is
+# read in memory only, to link folders (group_id).
+NON_FEATURES = ["event_idx", "folder_key", "group_id", "i_group", "emotion_ts", "hour", "weekday",
+                "arousal", "valence", "intense_emotion", "source", "in_middle", "label_high"]
+_ROW_COLUMNS = ("event_idx", "folder_key", "group_id", "i_group", "emotion_ts", "hour", "weekday",
+                "arousal", "valence", "intense_emotion", "source")
+_INT_COLUMNS = ("event_idx", "folder_key", "group_id", "i_group", "hour", "weekday")
+_MANIFEST = "manifest.json"
+_PRE_ONLY = re.compile(r"_(pre|early)(_s)?$")
+_CHUNK_ERROR_SHARE = 0.05
+_WORKER_CRASHED = "WorkerCrashed"
+
+
+def make_labels(df: pd.DataFrame, centre: float = 50, cut_lo: float = 40, cut_hi: float = 60,
+                drop_equal: bool = True) -> pd.DataFrame:
+    """A copy of df with the labels made from arousal and valence (at load time, not stored).
+
+    in_middle: arousal and valence both in [cut_lo, cut_hi] (the square cut of CLAUDE.md).
+    label_high: 1 when arousal > centre, 0 when arousal < centre. Arousal equal to centre is NaN
+    (neither class) with drop_equal, and 0 without it. A missing arousal gives NaN.
+    """
+    out = df.copy()
+    a = out["arousal"].astype(float)
+    v = out["valence"].astype(float)
+    out["in_middle"] = (a.between(cut_lo, cut_hi) & v.between(cut_lo, cut_hi)).astype(bool)
+    label = np.full(len(out), np.nan)
+    label[(a > centre).to_numpy()] = 1.0
+    label[(a < centre).to_numpy()] = 0.0
+    if not drop_equal:
+        label[(a == centre).to_numpy()] = 0.0
+    out["label_high"] = label
+    return out
+
+
+def feature_sets(columns) -> dict:
+    """{"all": ..., "pre_only": ...} from column names. NON_FEATURES are left out of both.
+
+    pre_only keeps the pre-segment columns (*_pre, *_early, cov_<s>_pre, gapmax_<s>_pre_s,
+    light_mean_pre, ...). Window-level columns (missing_*, err_*, *_missing, the zero, nan and valid
+    shares, ped_state_nonzero_frac, motion_pre_minus_post) are left out of pre_only, because they use
+    samples after the pre segment. The post segment overlaps the notification / watch interaction and,
+    for ML_MODEL events, the old model's trigger: post features measure the response, not only the
+    emotion. Both sets are therefore reported side by side.
+    """
+    cols = [c for c in columns if c not in NON_FEATURES]
+    return {"all": cols, "pre_only": [c for c in cols if _PRE_ONLY.search(c)]}
+
+
+def _participant(json_path) -> str | None:
+    """The participant value of one event JSON. None when the JSON does not parse. An I/O error
+    propagates, so a failed pre-pass never gives wrong group ids."""
+    try:
+        obj = _load_json(json_path)
+    except OSError:
+        raise
+    except Exception:  # unparseable JSON: no link; the worker counts the event if it is used
+        return None
+    return _text(obj.get("participant")) if isinstance(obj, dict) else None
+
+
+def _group_ids(events: list, folder_key: dict) -> dict[int, int]:
+    """group_id per person folder: connected components of folder and participant links.
+
+    Union-find over folders and participant values. Every event JSON adds a link, also the events
+    that are not used, so a participant shared by two folders always joins them. Components are
+    numbered from 1 in folder order.
+    """
+    parent: dict = {}
+
+    def find(x):
+        parent.setdefault(x, x)
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    for dirpath, json_name, _ in events:
+        folder = find(("folder", folder_key[os.path.dirname(dirpath)]))
+        participant = _participant(os.path.join(dirpath, json_name))
+        if participant is not None:
+            parent[folder] = find(("participant", participant))
+    ids: dict = {}
+    groups = {}
+    for folder in sorted(folder_key.values()):
+        root = find(("folder", folder))
+        if root not in ids:
+            ids[root] = len(ids) + 1
+        groups[folder] = ids[root]
+    return groups
+
+
+def _float(v) -> float:
+    return np.nan if v is None else float(v)
+
+
+def _event_row(job) -> tuple[dict | None, str | None]:
+    """One event as (row, None), or (None, exception class name). Top level, so workers can run it.
+
+    The row holds arousal and valence (the labels come later, in make_labels) and the window features.
+    """
+    idx, json_path, pkl_path, folder, group, i_group = job
+    try:
+        obj = _load_json(json_path)
+        if not isinstance(obj, dict):
+            raise TypeError("top-level JSON value is not an object")
+        emotion_ts = _parse_one(obj.get("emotionTimestamp"))[0]
+        if pd.isna(emotion_ts):
+            raise ValueError("emotionTimestamp missing or unreadable")
+        arousal = _float(_num(_dig(obj, "response", "arousal")))
+        valence = _float(_num(_dig(obj, "response", "valence")))
+        with open(pkl_path, "rb") as f:
+            window = pickle.load(f)
+        features = sf.window_features(window, emotion_ts)
+        del window
+    except Exception as e:  # only the exception class name leaves the worker
+        return None, type(e).__name__
+    row = {"event_idx": idx, "folder_key": folder, "group_id": group, "i_group": i_group,
+           "emotion_ts": emotion_ts, "hour": emotion_ts.hour, "weekday": emotion_ts.day_of_week,
+           "arousal": arousal, "valence": valence,
+           "intense_emotion": _text(_dig(obj, "response", "intenseEmotion")),
+           "source": _text(obj.get("source"))}
+    row.update(features)
+    return row, None
+
+
+def _window_names() -> list:
+    """The feature names that every complete window has (no HRM or pressure names: they follow the
+    columns)."""
+    return list(sf.window_features(None, None))
+
+
+def _rows_frame(rows: list, names: list | None = None) -> pd.DataFrame:
+    """Rows as one typed frame: features are float, labels and IDs have fixed types."""
+    if names is None:
+        names = list(dict.fromkeys(k for r in rows for k in r if k not in _ROW_COLUMNS))
+    df = pd.DataFrame(rows, columns=[*_ROW_COLUMNS, *names])
+    df["emotion_ts"] = pd.to_datetime(df["emotion_ts"]).astype("datetime64[ns]")
+    floats = ["arousal", "valence", *names]
+    df[floats] = df[floats].astype("float64")
+    df[list(_INT_COLUMNS)] = df[list(_INT_COLUMNS)].astype("int64")
+    df[["intense_emotion", "source"]] = df[["intense_emotion", "source"]].astype("str")
+    return df
+
+
+_CODE_FUNCTIONS = (_event_row, _rows_frame, _participant, _group_ids, _float, _parse_one, _num,
+                   _text, _dig, _load_json)
+
+
+def _code_hash() -> str:
+    """Hash of the source that decides what a part holds: sensor_features and the row functions.
+    Stored in the manifest, so a code edit invalidates the parts of an earlier run."""
+    text = inspect.getsource(sf) + "".join(inspect.getsource(f) for f in _CODE_FUNCTIONS)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _load_manifest(parts_dir: Path, chunk_size: int, n_candidates: int, code: str) -> dict:
+    """The manifest of an earlier run, when it had the same chunking, events, features and code."""
+    fresh = {"chunk_size": chunk_size, "n_candidates": n_candidates,
+             "feature_version": sf.FEATURE_VERSION, "code_hash": code, "chunks": {}}
+    path = parts_dir / _MANIFEST
+    if not path.exists():
+        return fresh
+    try:
+        old = json.loads(path.read_text())
+    except ValueError:
+        return fresh
+    if all(old.get(k) == fresh[k] for k in ("chunk_size", "n_candidates", "feature_version", "code_hash")):
+        return {**fresh, "chunks": old.get("chunks", {})}
+    return fresh
+
+
+def _save_manifest(parts_dir: Path, manifest: dict) -> None:
+    tmp = parts_dir / f"{_MANIFEST}.tmp"
+    tmp.write_text(json.dumps(manifest, indent=2))
+    os.replace(tmp, parts_dir / _MANIFEST)
+
+
+def _reusable(entry: dict | None, start: int, end: int, parts_dir: Path) -> bool:
+    """A recorded chunk with the same event range, whose part file is still there."""
+    if not entry or entry.get("start") != start or entry.get("end") != end:
+        return False
+    return entry.get("part") is None or (parts_dir / entry["part"]).exists()
+
+
+def _is_io_error(name: str) -> bool:
+    """True for OSError and its subclasses (FileNotFoundError, PermissionError, ...), by class name."""
+    cls = getattr(builtins, name, None)
+    return isinstance(cls, type) and issubclass(cls, OSError)
+
+
+def _chunk_ok(errors: Counter, size: int) -> bool:
+    """A chunk is recorded when no event failed on I/O and at most 5% of its events failed."""
+    if any(_is_io_error(name) for name in errors):
+        return False
+    return sum(errors.values()) <= _CHUNK_ERROR_SHARE * size
+
+
+def _init_worker(paths: list) -> None:
+    """Workers take the parent's import path, so safe_ml and sensor_features import in them."""
+    sys.path[:0] = [p for p in paths if p not in sys.path]
+
+
+def _new_pool(n_workers: int) -> ProcessPoolExecutor:
+    """A forkserver pool, so no process with threads (Jupyter, numpy) is forked."""
+    return ProcessPoolExecutor(n_workers, mp_context=multiprocessing.get_context("forkserver"),
+                               initializer=_init_worker, initargs=(list(sys.path),))
+
+
+def _redo_serially(jobs: list) -> list:
+    """The jobs one at a time, each in its own worker. The event that ends a worker is counted as one
+    WorkerCrashed error; the others still complete."""
+    results, pool = [], None
+    try:
+        for job in jobs:
+            if pool is None:
+                pool = _new_pool(1)
+            try:
+                results.append(pool.submit(_event_row, job).result())
+            except BrokenProcessPool:
+                results.append((None, _WORKER_CRASHED))
+                pool.shutdown(wait=False, cancel_futures=True)
+                pool = None
+    finally:
+        if pool is not None:
+            pool.shutdown()
+    return results
+
+
+class _Workers:
+    """Runs _event_row for a chunk: in this process (n_jobs == 1) or in a forkserver pool.
+
+    A broken pool (a worker died) is replaced, and the chunk is redone one event at a time (_redo_serially).
+    """
+
+    def __init__(self, n_jobs: int):
+        self.n_jobs = n_jobs
+        self.pool = _new_pool(n_jobs) if n_jobs > 1 else None
+
+    def run(self, jobs: list) -> list:
+        if self.pool is None:
+            return [_event_row(job) for job in jobs]
+        try:
+            return list(self.pool.map(_event_row, jobs, chunksize=max(1, len(jobs) // (4 * self.n_jobs))))
+        except BrokenProcessPool:
+            self.pool.shutdown(wait=False, cancel_futures=True)
+            self.pool = _new_pool(self.n_jobs)
+            return _redo_serially(jobs)
+
+    def close(self, cancel: bool = False) -> None:
+        if self.pool is not None:
+            self.pool.shutdown(wait=not cancel, cancel_futures=cancel)
+            self.pool = None
+
+
+def _build_chunk(c: int, start: int, end: int, jobs: list, parts_dir: Path,
+                 workers: _Workers) -> tuple[str | None, Counter]:
+    """Rows of one chunk written to a part file (None when no row); the failed events counted by class."""
+    rows, errors = [], Counter()
+    for row, err in workers.run(jobs[start:end]):
+        if row is None:
+            errors[err] += 1
+        else:
+            rows.append(row)
+    if not rows:
+        return None, errors
+    part = f"part_{c:05d}.parquet"
+    _rows_frame(rows).to_parquet(parts_dir / part, index=False)
+    return part, errors
+
+
+def build_features(root, out_path, n_jobs: int = 4, chunk_size: int = 1000,
+                   small_pkl_bytes: int = 1024, limit: int | None = None) -> dict:
+    """Feature table with one row per usable event, written as parquet to out_path.
+
+    Each event's data.pkl is loaded once and reduced by sensor_features.window_features; the raw
+    window is dropped at once. limit keeps the first N events (a trial run). The output holds the
+    recorded chunks only: a chunk with an I/O failure, or with more than 5% failed events, is counted
+    in n_chunks_retry_pending and redone by the next run. Progress: one count-only line per chunk.
+    Returns counts only.
+    """
+    started = time.time()
+    out_path = Path(out_path)
+    parts_dir = out_path.with_name(f"{out_path.stem}_parts")
+    events, _ = _scan(root)
+    events.sort()
+    folders = sorted({os.path.dirname(d) for d, _, _ in events})
+    folder_key = {f: i for i, f in enumerate(folders)}  # over every event folder, so runs agree
+    i_names = sorted({os.path.basename(os.path.dirname(os.path.dirname(d))) for d, _, _ in events})
+    i_group = {name: i for i, name in enumerate(i_names, 1)}
+    groups = _group_ids(events, folder_key)
+    cands = [(d, j) for d, j, has_pkl in events
+             if has_pkl and os.path.getsize(os.path.join(d, "data.pkl")) >= small_pkl_bytes]
+    run = cands if limit is None else cands[:limit]
+    jobs = []
+    for idx, (d, j) in enumerate(run):
+        folder = os.path.dirname(d)
+        fk = folder_key[folder]
+        jobs.append((idx, os.path.join(d, j), os.path.join(d, "data.pkl"), fk, groups[fk],
+                     i_group[os.path.basename(os.path.dirname(folder))]))
+
+    parts_dir.mkdir(parents=True, exist_ok=True)
+    manifest = _load_manifest(parts_dir, chunk_size, len(cands), _code_hash())
+    workers = _Workers(n_jobs)
+    recorded: dict[int, dict] = {}
+    errors: Counter = Counter()
+    pending, done = 0, 0
+    try:
+        for c, start in enumerate(range(0, len(jobs), chunk_size)):
+            end = min(start + chunk_size, len(jobs))
+            entry = manifest["chunks"].get(str(c))
+            if _reusable(entry, start, end, parts_dir):
+                recorded[c] = entry
+                errors.update(entry["errors"])
+            else:
+                part, chunk_errors = _build_chunk(c, start, end, jobs, parts_dir, workers)
+                errors.update(chunk_errors)
+                if _chunk_ok(chunk_errors, end - start):
+                    recorded[c] = {"start": start, "end": end, "part": part, "errors": dict(chunk_errors)}
+                    manifest["chunks"][str(c)] = recorded[c]
+                else:  # I/O failure or too many bad events: keep nothing, redo on the next run
+                    if part is not None:
+                        (parts_dir / part).unlink()
+                    manifest["chunks"].pop(str(c), None)
+                    pending += 1
+                _save_manifest(parts_dir, manifest)
+            done = end
+            print(f"build_features: {end}/{len(jobs)} events, {sum(errors.values())} errors", flush=True)
+    except BaseException as exc:
+        workers.close(cancel=True)
+        if isinstance(exc, KeyboardInterrupt):
+            print(f"build_features: interrupted after {done}/{len(jobs)} events, "
+                  f"{len(recorded)} chunks kept", flush=True)
+        raise
+    workers.close()
+
+    used = [e["part"] for e in recorded.values() if e["part"]]
+    frames = [pd.read_parquet(parts_dir / p) for p in used]
+    df = pd.concat(frames, ignore_index=True) if frames else _rows_frame([], _window_names())
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    df.to_parquet(out_path, index=False)
+    manifest["chunks"] = {str(c): e for c, e in recorded.items()}
+    _save_manifest(parts_dir, manifest)
+    for stale in parts_dir.glob("part_*.parquet"):
+        if stale.name not in used:
+            stale.unlink()
+    return {"n_candidates": len(cands), "n_processed": len(jobs), "n_written": len(df),
+            "n_errors": _error_counts(errors), "n_chunks_recorded": len(recorded),
+            "n_chunks_retry_pending": pending, "n_groups": int(df["group_id"].nunique()),
+            "n_folders": int(df["folder_key"].nunique()), "out_path": str(out_path),
+            "seconds": round(time.time() - started, 1)}
+
+
+# ---------------------------------------------------------------------------
+# 11. Feature quality report (step 3): aggregates over the feature table
+# ---------------------------------------------------------------------------
+# Reads the parquet from build_features, adds the labels with make_labels, and returns aggregates only:
+# counts, quantiles, Spearman correlations and AUCs. No ID, timestamp, single row, min or max. A
+# statistic over a feature needs K rows and K persons (a person = a person folder with a value); shares
+# by source need K rows and K persons per class; a suppressed value reads {"suppressed": ...}.
+_COVERAGE_SENSORS = ("ACC", "GYR", "GRAV", "HRM", "HRM_RAW", "PRESSURE", "LIGHT")
+_EXERTION_MOTION = ("motion_active_frac_all", "motion_active_frac_pre")
+_TOP_AUC = 30
+_TOP_BY_SOURCE = 10
+
+
+def _enough(ok: pd.Series, person: pd.Series) -> bool:
+    """At least K rows and K persons where ok holds."""
+    return int(ok.sum()) >= K and person[ok].nunique() >= K
+
+
+def _quantiles(x: pd.Series, person: pd.Series, qs=(5, 50, 95)) -> dict:
+    """p05 / p50 / p95 of the non-missing values; suppressed without K rows and K persons."""
+    ok = x.notna()
+    if not _enough(ok, person):
+        return {f"p{q:02d}": _suppressed() for q in qs}
+    v = x[ok].to_numpy(dtype=float)
+    return {f"p{q:02d}": _safe_round(np.percentile(v, q)) for q in qs}
+
+
+def _fraction(x: pd.Series, n: int):
+    """Mean of a 0/1 series over n rows; suppressed below K rows."""
+    return _safe_round(x.mean()) if n >= K else _suppressed()
+
+
+def _spearman(x: pd.Series, y: pd.Series, person: pd.Series):
+    """Spearman correlation where both are present; None when one of them is constant."""
+    ok = x.notna() & y.notna()
+    if not _enough(ok, person):
+        return _suppressed()
+    if x[ok].nunique() < 2 or y[ok].nunique() < 2:
+        return None
+    return _safe_round(x[ok].corr(y[ok], method="spearman"))
+
+
+def _auc(x: pd.Series, y: pd.Series, person: pd.Series):
+    """ROC AUC of x for the 0/1 label y. Suppressed without K rows and K persons; None when a class is
+    missing."""
+    from sklearn.metrics import roc_auc_score
+
+    ok = x.notna() & y.notna()
+    if not _enough(ok, person):
+        return _suppressed()
+    labels = y[ok].to_numpy(dtype=float)
+    if np.unique(labels).size < 2:
+        return None
+    return _safe_round(roc_auc_score(labels, x[ok].to_numpy(dtype=float)))
+
+
+def _counts_block(df: pd.DataFrame, cut: pd.Series) -> dict:
+    lab = df["label_high"]
+    n_cut = int(cut.sum())
+    n_high = int((cut & (lab == 1)).sum())
+    out = {"rows": len(df), "n_group_id": int(df["group_id"].nunique()),
+           "n_folder_key": int(df["folder_key"].nunique()),
+           "label_high_1": _count(int((lab == 1).sum())), "label_high_0": _count(int((lab == 0).sum())),
+           "label_high_nan": int(lab.isna().sum()), "rows_in_middle": int(df["in_middle"].sum()),
+           "rows_after_cut": _count(n_cut), "after_cut_label_high_1": _count(n_high),
+           "after_cut_label_high_0": _count(int((cut & (lab == 0)).sum())),
+           "share_label_high_1_after_cut": _ratio(n_high, n_cut)}
+    by_source = df.loc[cut, "source"].value_counts()
+    persons = df.loc[cut].groupby("source")["folder_key"].nunique()
+    counts = {str(k): int(v) for k, v in by_source.items()}
+    ok = {str(k): bool(v >= K and persons[k] >= K) for k, v in by_source.items()}
+    shown = _guard(counts, ok)
+    out["after_cut_rows_by_source"] = shown
+    out["after_cut_share_by_source"] = {k: (_suppressed() if isinstance(v, str) else _ratio(v, n_cut))
+                                        for k, v in shown.items()}
+    return out
+
+
+def _coverage_block(df: pd.DataFrame, person: pd.Series) -> dict:
+    out = {}
+    for s in _COVERAGE_SENSORS:
+        if f"cov_{s}" not in df.columns:
+            continue
+        cov = df[f"cov_{s}"]
+        out[s] = {"cov": _quantiles(cov, person),
+                  "cov_pre": _quantiles(df[f"cov_{s}_pre"], person),
+                  "share_cov_below_0_8": _fraction((cov < 0.8).astype(float), len(df)),
+                  "share_missing": _fraction(df[f"missing_{s}"], len(df)),
+                  "gapmax_s": _quantiles(df[f"gapmax_{s}_s"], person, (50, 95))}
+    return out
+
+
+def _hrm_block(df: pd.DataFrame, person: pd.Series) -> dict:
+    out = {}
+    for c in df.columns:
+        m = re.fullmatch(r"hrm_(.+)_mean_all", c)
+        if m and f"hrm_{m.group(1)}_std_all" in df.columns:
+            col = m.group(1)
+            out[col] = {"mean": _quantiles(df[c], person),
+                        "std": _quantiles(df[f"hrm_{col}_std_all"], person),
+                        "zero_frac_p50": _quantiles(df[f"hrm_{col}_zero_frac_all"], person, (50,))["p50"],
+                        "valid_frac_p50": _quantiles(df[f"hrm_{col}_valid_frac"], person, (50,))["p50"]}
+    return out
+
+
+def _pressure_block(df: pd.DataFrame, person: pd.Series) -> dict:
+    out = {}
+    for c in df.columns:
+        m = re.fullmatch(r"pressure_(.+)_slope_all", c)
+        if m and f"pressure_{m.group(1)}_range_all" in df.columns:
+            col = m.group(1)
+            out[col] = {"slope": _quantiles(df[c], person),
+                        "range": _quantiles(df[f"pressure_{col}_range_all"], person),
+                        "std": _quantiles(df[f"pressure_{col}_std_all"], person)}
+    return out
+
+
+def _exertion_block(df: pd.DataFrame, cut: pd.Series, person: pd.Series) -> dict:
+    """Is motion a shortcut? Spearman of motion with heart rate (PPG and HRM means), and the AUC of
+    motion alone for label_high."""
+    heart = [c for c in df.columns if c == "ppg_hr_mean_all" or re.fullmatch(r"hrm_.+_mean_all", c)]
+    spearman = {m: {h: _spearman(df[m], df[h], person) for h in heart}
+                for m in _EXERTION_MOTION if m in df.columns}
+    auc = (_auc(df["motion_active_frac_all"][cut], df["label_high"][cut], person[cut])
+           if "motion_active_frac_all" in df.columns else _suppressed())
+    return {"spearman_motion_vs_heart_rate": spearman, "auc_motion_active_frac_all_label_high": auc}
+
+
+def _top_auc(features: dict, names: list) -> list:
+    """The features with the largest |AUC - 0.5| among names, ties by name."""
+    scored = [(abs(features[f]["auc_label_high"] - 0.5), f, features[f]["auc_label_high"])
+              for f in names if isinstance(features[f]["auc_label_high"], float)]
+    ranked = sorted(scored, key=lambda t: (-t[0], t[1]))[:_TOP_AUC]
+    return [{"feature": f, "auc": a} for _, f, a in ranked]
+
+
+def _auc_by_source(df: pd.DataFrame, feature: str, cut: pd.Series) -> dict:
+    """AUC of one feature for label_high within each source class (after the cut)."""
+    out = {}
+    for cls in sorted(df.loc[cut, "source"].dropna().unique()):
+        m = cut & (df["source"] == cls)
+        out[str(cls)] = _auc(df[feature][m], df["label_high"][m], df["folder_key"][m])
+    return out
+
+
+def feature_quality_report(features_path) -> dict:
+    """Aggregates of a feature table from build_features (labels added by make_labels).
+
+    counts, coverage, hrm_columns, pressure_columns; features (for every numeric feature outside
+    NON_FEATURES: nan share, quantiles, Spearman with arousal outside the middle, AUC for label_high
+    after the cut); top_auc for the all and pre_only sets; auc_by_source for the top features of the
+    all set; exertion (motion against heart rate, and the AUC of motion alone).
+    """
+    df = make_labels(pd.read_parquet(features_path))
+    in_middle = df["in_middle"]
+    not_middle = ~in_middle & df["arousal"].notna()
+    cut = ~in_middle & df["label_high"].notna()
+    arousal, label, person = df["arousal"], df["label_high"], df["folder_key"]
+    names = [c for c in df.columns if c not in NON_FEATURES and pd.api.types.is_numeric_dtype(df[c])
+             and not pd.api.types.is_bool_dtype(df[c])]
+    features = {}
+    for f in names:
+        x = df[f]
+        features[f] = {"nan_frac": _fraction(x.isna().astype(float), len(df)),
+                       **_quantiles(x, person),
+                       "spearman_arousal": _spearman(x[not_middle], arousal[not_middle], person[not_middle]),
+                       "auc_label_high": _auc(x[cut], label[cut], person[cut])}
+    sets = feature_sets(names)
+    top = {name: _top_auc(features, sets[name]) for name in ("all", "pre_only")}
+    by_source = {t["feature"]: _auc_by_source(df, t["feature"], cut) for t in top["all"][:_TOP_BY_SOURCE]}
+    return {"counts": _counts_block(df, cut), "coverage": _coverage_block(df, person),
+            "hrm_columns": _hrm_block(df, person), "pressure_columns": _pressure_block(df, person),
+            "features": features, "top_auc": top, "auc_by_source": by_source,
+            "exertion": _exertion_block(df, cut, person)}
