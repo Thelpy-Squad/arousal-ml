@@ -29,3 +29,6 @@ __pycache__/
 
 # Local Claude settings (personal)
 .claude/settings.local.json
+
+# Notebook backups written by src/format_notebook.py
+*.bak-*

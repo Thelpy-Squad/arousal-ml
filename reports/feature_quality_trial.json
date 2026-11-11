@@ -1,0 +1,4143 @@
+{
+  "counts": {
+    "rows": 300,
+    "n_group_id": 3,
+    "n_folder_key": 3,
+    "label_high_1": 121,
+    "label_high_0": 40,
+    "label_high_nan": 139,
+    "rows_in_middle": 43,
+    "rows_after_cut": 160,
+    "after_cut_label_high_1": 120,
+    "after_cut_label_high_0": 40,
+    "share_label_high_1_after_cut": 0.75,
+    "after_cut_rows_by_source": {
+      "SELF_TRIGGERED": "suppressed",
+      "SCHEDULED": "suppressed"
+    },
+    "after_cut_share_by_source": {
+      "SELF_TRIGGERED": {
+        "suppressed": "fewer than 10 values"
+      },
+      "SCHEDULED": {
+        "suppressed": "fewer than 10 values"
+      }
+    }
+  },
+  "coverage": {
+    "ACC": {
+      "cov": {
+        "p05": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p50": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p95": {
+          "suppressed": "fewer than 10 values"
+        }
+      },
+      "cov_pre": {
+        "p05": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p50": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p95": {
+          "suppressed": "fewer than 10 values"
+        }
+      },
+      "share_cov_below_0_8": 0.04,
+      "share_missing": 0.0,
+      "gapmax_s": {
+        "p50": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p95": {
+          "suppressed": "fewer than 10 values"
+        }
+      }
+    },
+    "GYR": {
+      "cov": {
+        "p05": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p50": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p95": {
+          "suppressed": "fewer than 10 values"
+        }
+      },
+      "cov_pre": {
+        "p05": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p50": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p95": {
+          "suppressed": "fewer than 10 values"
+        }
+      },
+      "share_cov_below_0_8": 0.04,
+      "share_missing": 0.0,
+      "gapmax_s": {
+        "p50": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p95": {
+          "suppressed": "fewer than 10 values"
+        }
+      }
+    },
+    "GRAV": {
+      "cov": {
+        "p05": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p50": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p95": {
+          "suppressed": "fewer than 10 values"
+        }
+      },
+      "cov_pre": {
+        "p05": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p50": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p95": {
+          "suppressed": "fewer than 10 values"
+        }
+      },
+      "share_cov_below_0_8": 0.04,
+      "share_missing": 0.0,
+      "gapmax_s": {
+        "p50": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p95": {
+          "suppressed": "fewer than 10 values"
+        }
+      }
+    },
+    "HRM": {
+      "cov": {
+        "p05": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p50": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p95": {
+          "suppressed": "fewer than 10 values"
+        }
+      },
+      "cov_pre": {
+        "p05": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p50": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p95": {
+          "suppressed": "fewer than 10 values"
+        }
+      },
+      "share_cov_below_0_8": 0.0533,
+      "share_missing": 0.0133,
+      "gapmax_s": {
+        "p50": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p95": {
+          "suppressed": "fewer than 10 values"
+        }
+      }
+    },
+    "HRM_RAW": {
+      "cov": {
+        "p05": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p50": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p95": {
+          "suppressed": "fewer than 10 values"
+        }
+      },
+      "cov_pre": {
+        "p05": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p50": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p95": {
+          "suppressed": "fewer than 10 values"
+        }
+      },
+      "share_cov_below_0_8": 0.04,
+      "share_missing": 0.0,
+      "gapmax_s": {
+        "p50": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p95": {
+          "suppressed": "fewer than 10 values"
+        }
+      }
+    },
+    "PRESSURE": {
+      "cov": {
+        "p05": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p50": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p95": {
+          "suppressed": "fewer than 10 values"
+        }
+      },
+      "cov_pre": {
+        "p05": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p50": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p95": {
+          "suppressed": "fewer than 10 values"
+        }
+      },
+      "share_cov_below_0_8": 0.04,
+      "share_missing": 0.0,
+      "gapmax_s": {
+        "p50": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p95": {
+          "suppressed": "fewer than 10 values"
+        }
+      }
+    },
+    "LIGHT": {
+      "cov": {
+        "p05": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p50": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p95": {
+          "suppressed": "fewer than 10 values"
+        }
+      },
+      "cov_pre": {
+        "p05": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p50": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p95": {
+          "suppressed": "fewer than 10 values"
+        }
+      },
+      "share_cov_below_0_8": 0.04,
+      "share_missing": 0.0,
+      "gapmax_s": {
+        "p50": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p95": {
+          "suppressed": "fewer than 10 values"
+        }
+      }
+    }
+  },
+  "hrm_columns": {
+    "v1": {
+      "mean": {
+        "p05": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p50": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p95": {
+          "suppressed": "fewer than 10 values"
+        }
+      },
+      "std": {
+        "p05": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p50": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p95": {
+          "suppressed": "fewer than 10 values"
+        }
+      },
+      "zero_frac_p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "valid_frac_p50": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "v2": {
+      "mean": {
+        "p05": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p50": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p95": {
+          "suppressed": "fewer than 10 values"
+        }
+      },
+      "std": {
+        "p05": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p50": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p95": {
+          "suppressed": "fewer than 10 values"
+        }
+      },
+      "zero_frac_p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "valid_frac_p50": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "v3": {
+      "mean": {
+        "p05": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p50": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p95": {
+          "suppressed": "fewer than 10 values"
+        }
+      },
+      "std": {
+        "p05": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p50": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p95": {
+          "suppressed": "fewer than 10 values"
+        }
+      },
+      "zero_frac_p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "valid_frac_p50": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "v4": {
+      "mean": {
+        "p05": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p50": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p95": {
+          "suppressed": "fewer than 10 values"
+        }
+      },
+      "std": {
+        "p05": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p50": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p95": {
+          "suppressed": "fewer than 10 values"
+        }
+      },
+      "zero_frac_p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "valid_frac_p50": {
+        "suppressed": "fewer than 10 values"
+      }
+    }
+  },
+  "pressure_columns": {
+    "v1": {
+      "slope": {
+        "p05": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p50": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p95": {
+          "suppressed": "fewer than 10 values"
+        }
+      },
+      "range": {
+        "p05": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p50": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p95": {
+          "suppressed": "fewer than 10 values"
+        }
+      },
+      "std": {
+        "p05": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p50": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p95": {
+          "suppressed": "fewer than 10 values"
+        }
+      }
+    },
+    "v2": {
+      "slope": {
+        "p05": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p50": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p95": {
+          "suppressed": "fewer than 10 values"
+        }
+      },
+      "range": {
+        "p05": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p50": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p95": {
+          "suppressed": "fewer than 10 values"
+        }
+      },
+      "std": {
+        "p05": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p50": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p95": {
+          "suppressed": "fewer than 10 values"
+        }
+      }
+    },
+    "v3": {
+      "slope": {
+        "p05": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p50": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p95": {
+          "suppressed": "fewer than 10 values"
+        }
+      },
+      "range": {
+        "p05": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p50": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p95": {
+          "suppressed": "fewer than 10 values"
+        }
+      },
+      "std": {
+        "p05": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p50": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p95": {
+          "suppressed": "fewer than 10 values"
+        }
+      }
+    },
+    "v4": {
+      "slope": {
+        "p05": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p50": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p95": {
+          "suppressed": "fewer than 10 values"
+        }
+      },
+      "range": {
+        "p05": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p50": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p95": {
+          "suppressed": "fewer than 10 values"
+        }
+      },
+      "std": {
+        "p05": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p50": {
+          "suppressed": "fewer than 10 values"
+        },
+        "p95": {
+          "suppressed": "fewer than 10 values"
+        }
+      }
+    }
+  },
+  "features": {
+    "motion_linmag_mean_all": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "motion_linmag_std_all": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "motion_linmag_p90_all": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "motion_active_frac_all": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "motion_gyro_mean_all": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "motion_gyro_std_all": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "motion_wrist_z_mean_all": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "motion_wrist_z_std_all": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "motion_linmag_mean_pre": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "motion_linmag_std_pre": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "motion_linmag_p90_pre": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "motion_active_frac_pre": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "motion_gyro_mean_pre": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "motion_gyro_std_pre": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "motion_wrist_z_mean_pre": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "motion_wrist_z_std_pre": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "motion_linmag_mean_post": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "motion_linmag_std_post": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "motion_linmag_p90_post": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "motion_active_frac_post": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "motion_gyro_mean_post": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "motion_gyro_std_post": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "motion_wrist_z_mean_post": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "motion_wrist_z_std_post": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "motion_linmag_mean_early": {
+      "nan_frac": 0.04,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "motion_linmag_std_early": {
+      "nan_frac": 0.04,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "motion_linmag_p90_early": {
+      "nan_frac": 0.04,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "motion_active_frac_early": {
+      "nan_frac": 0.04,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "motion_gyro_mean_early": {
+      "nan_frac": 0.04,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "motion_gyro_std_early": {
+      "nan_frac": 0.04,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "motion_wrist_z_mean_early": {
+      "nan_frac": 0.04,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "motion_wrist_z_std_early": {
+      "nan_frac": 0.04,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "motion_pre_minus_post": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "hrm_v1_mean_all": {
+      "nan_frac": 0.0267,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "hrm_v1_std_all": {
+      "nan_frac": 0.0267,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "hrm_v1_p10_all": {
+      "nan_frac": 0.0267,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "hrm_v1_p90_all": {
+      "nan_frac": 0.0267,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "hrm_v1_slope_all": {
+      "nan_frac": 0.0267,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "hrm_v1_zero_frac_all": {
+      "nan_frac": 0.0133,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "hrm_v1_nan_frac_all": {
+      "nan_frac": 0.0133,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "hrm_v1_valid_frac": {
+      "nan_frac": 0.0133,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "hrm_v1_mean_pre": {
+      "nan_frac": 0.08,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "hrm_v1_std_pre": {
+      "nan_frac": 0.08,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "hrm_v1_mean_post": {
+      "nan_frac": 0.03,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "hrm_v1_std_post": {
+      "nan_frac": 0.03,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "hrm_v2_mean_all": {
+      "nan_frac": 1.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "hrm_v2_std_all": {
+      "nan_frac": 1.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "hrm_v2_p10_all": {
+      "nan_frac": 1.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "hrm_v2_p90_all": {
+      "nan_frac": 1.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "hrm_v2_slope_all": {
+      "nan_frac": 1.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "hrm_v2_zero_frac_all": {
+      "nan_frac": 0.0133,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "hrm_v2_nan_frac_all": {
+      "nan_frac": 0.0133,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "hrm_v2_valid_frac": {
+      "nan_frac": 0.0133,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "hrm_v2_mean_pre": {
+      "nan_frac": 1.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "hrm_v2_std_pre": {
+      "nan_frac": 1.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "hrm_v2_mean_post": {
+      "nan_frac": 1.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "hrm_v2_std_post": {
+      "nan_frac": 1.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "hrm_v3_mean_all": {
+      "nan_frac": 0.0133,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "hrm_v3_std_all": {
+      "nan_frac": 0.0133,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "hrm_v3_p10_all": {
+      "nan_frac": 0.0133,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "hrm_v3_p90_all": {
+      "nan_frac": 0.0133,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "hrm_v3_slope_all": {
+      "nan_frac": 0.0133,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "hrm_v3_zero_frac_all": {
+      "nan_frac": 0.0133,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "hrm_v3_nan_frac_all": {
+      "nan_frac": 0.0133,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "hrm_v3_valid_frac": {
+      "nan_frac": 0.0133,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "hrm_v3_mean_pre": {
+      "nan_frac": 0.05,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "hrm_v3_std_pre": {
+      "nan_frac": 0.05,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "hrm_v3_mean_post": {
+      "nan_frac": 0.0133,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "hrm_v3_std_post": {
+      "nan_frac": 0.0133,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "hrm_v4_mean_all": {
+      "nan_frac": 1.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "hrm_v4_std_all": {
+      "nan_frac": 1.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "hrm_v4_p10_all": {
+      "nan_frac": 1.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "hrm_v4_p90_all": {
+      "nan_frac": 1.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "hrm_v4_slope_all": {
+      "nan_frac": 1.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "hrm_v4_zero_frac_all": {
+      "nan_frac": 0.0133,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "hrm_v4_nan_frac_all": {
+      "nan_frac": 0.0133,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "hrm_v4_valid_frac": {
+      "nan_frac": 0.0133,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "hrm_v4_mean_pre": {
+      "nan_frac": 1.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "hrm_v4_std_pre": {
+      "nan_frac": 1.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "hrm_v4_mean_post": {
+      "nan_frac": 1.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "hrm_v4_std_post": {
+      "nan_frac": 1.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "ppg_hr_mean_all": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "ppg_hr_std_all": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "ppg_sdnn_all": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "ppg_rmssd_all": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "ppg_pnn50_all": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "ppg_valid_ibi_frac_all": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "ppg_n_beats_all": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "ppg_hr_mean_pre": {
+      "nan_frac": 0.0167,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "ppg_hr_std_pre": {
+      "nan_frac": 0.0167,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "ppg_sdnn_pre": {
+      "nan_frac": 0.0267,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "ppg_rmssd_pre": {
+      "nan_frac": 0.0267,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "ppg_pnn50_pre": {
+      "nan_frac": 0.0267,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "ppg_valid_ibi_frac_pre": {
+      "nan_frac": 0.0133,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "ppg_n_beats_pre": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "ppg_hr_mean_post": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "ppg_hr_std_post": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "ppg_sdnn_post": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "ppg_rmssd_post": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "ppg_pnn50_post": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "ppg_valid_ibi_frac_post": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "ppg_n_beats_post": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "ppg_spectral_peak_ratio_all": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "pressure_v1_slope_all": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "pressure_v1_slope_pre": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "pressure_v1_slope_post": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "pressure_v1_range_all": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "pressure_v1_std_all": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "pressure_v2_slope_all": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "pressure_v2_slope_pre": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "pressure_v2_slope_post": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "pressure_v2_range_all": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "pressure_v2_std_all": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "pressure_v3_slope_all": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "pressure_v3_slope_pre": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "pressure_v3_slope_post": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "pressure_v3_range_all": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "pressure_v3_std_all": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "pressure_v4_slope_all": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "pressure_v4_slope_pre": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "pressure_v4_slope_post": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "pressure_v4_range_all": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "pressure_v4_std_all": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "light_mean_all": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "light_std_all": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "light_mean_pre": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "light_std_pre": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "light_missing": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "ped_steps_gain_all": {
+      "nan_frac": 0.1133,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "ped_walking_steps_gain_all": {
+      "nan_frac": 0.1133,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "ped_running_steps_gain_all": {
+      "nan_frac": 0.1133,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "ped_distance_gain_all": {
+      "nan_frac": 0.1133,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "ped_calories_gain_all": {
+      "nan_frac": 0.1133,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "ped_steps_gain_pre": {
+      "nan_frac": 0.1133,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "ped_walking_steps_gain_pre": {
+      "nan_frac": 0.1133,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "ped_running_steps_gain_pre": {
+      "nan_frac": 0.1133,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "ped_distance_gain_pre": {
+      "nan_frac": 0.1133,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "ped_calories_gain_pre": {
+      "nan_frac": 0.1133,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "ped_steps_gain_post": {
+      "nan_frac": 0.1133,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "ped_walking_steps_gain_post": {
+      "nan_frac": 0.1133,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "ped_running_steps_gain_post": {
+      "nan_frac": 0.1133,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "ped_distance_gain_post": {
+      "nan_frac": 0.1133,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "ped_calories_gain_post": {
+      "nan_frac": 0.1133,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "ped_speed_mean_all": {
+      "nan_frac": 0.1133,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "ped_speed_p90_all": {
+      "nan_frac": 0.1133,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "ped_freq_mean_all": {
+      "nan_frac": 0.1133,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "ped_freq_p90_all": {
+      "nan_frac": 0.1133,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "ped_state_nonzero_frac": {
+      "nan_frac": 0.1133,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "ped_missing": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "cov_ACC": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "gapmax_ACC_s": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "missing_ACC": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "cov_ACC_pre": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "gapmax_ACC_pre_s": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "cov_GYR": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "gapmax_GYR_s": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "missing_GYR": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "cov_GYR_pre": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "gapmax_GYR_pre_s": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "cov_GRAV": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "gapmax_GRAV_s": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "missing_GRAV": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "cov_GRAV_pre": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "gapmax_GRAV_pre_s": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "cov_HRM": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "gapmax_HRM_s": {
+      "nan_frac": 0.0133,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "missing_HRM": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "cov_HRM_pre": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "gapmax_HRM_pre_s": {
+      "nan_frac": 0.0133,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "cov_HRM_RAW": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "gapmax_HRM_RAW_s": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "missing_HRM_RAW": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "cov_HRM_RAW_pre": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "gapmax_HRM_RAW_pre_s": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "cov_PRESSURE": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "gapmax_PRESSURE_s": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "missing_PRESSURE": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "cov_PRESSURE_pre": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "gapmax_PRESSURE_pre_s": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "cov_LIGHT": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "gapmax_LIGHT_s": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "missing_LIGHT": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "cov_LIGHT_pre": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "gapmax_LIGHT_pre_s": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "err_ACC": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "err_GRAV": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "err_GYR": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "err_HRM": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "err_HRM_RAW": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "err_PRESSURE": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "err_LIGHT": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "err_PEDOMETER": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "err_motion": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "err_hrm": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "err_ppg": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "err_pressure": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "err_light": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    },
+    "err_pedometer": {
+      "nan_frac": 0.0,
+      "p05": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p50": {
+        "suppressed": "fewer than 10 values"
+      },
+      "p95": {
+        "suppressed": "fewer than 10 values"
+      },
+      "spearman_arousal": {
+        "suppressed": "fewer than 10 values"
+      },
+      "auc_label_high": {
+        "suppressed": "fewer than 10 values"
+      }
+    }
+  },
+  "top_auc": {
+    "all": [],
+    "pre_only": []
+  },
+  "auc_by_source": {},
+  "exertion": {
+    "spearman_motion_vs_heart_rate": {
+      "motion_active_frac_all": {
+        "hrm_v1_mean_all": {
+          "suppressed": "fewer than 10 values"
+        },
+        "hrm_v2_mean_all": {
+          "suppressed": "fewer than 10 values"
+        },
+        "hrm_v3_mean_all": {
+          "suppressed": "fewer than 10 values"
+        },
+        "hrm_v4_mean_all": {
+          "suppressed": "fewer than 10 values"
+        },
+        "ppg_hr_mean_all": {
+          "suppressed": "fewer than 10 values"
+        }
+      },
+      "motion_active_frac_pre": {
+        "hrm_v1_mean_all": {
+          "suppressed": "fewer than 10 values"
+        },
+        "hrm_v2_mean_all": {
+          "suppressed": "fewer than 10 values"
+        },
+        "hrm_v3_mean_all": {
+          "suppressed": "fewer than 10 values"
+        },
+        "hrm_v4_mean_all": {
+          "suppressed": "fewer than 10 values"
+        },
+        "ppg_hr_mean_all": {
+          "suppressed": "fewer than 10 values"
+        }
+      }
+    },
+    "auc_motion_active_frac_all_label_high": {
+      "suppressed": "fewer than 10 values"
+    }
+  }
+}
