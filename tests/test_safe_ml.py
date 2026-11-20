@@ -5,12 +5,14 @@ import hashlib
 import json
 import os
 import pickle
+import re
 import sys
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import pytest
+from sklearn.base import BaseEstimator
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 import safe_ml as sm  # noqa: E402
@@ -1224,3 +1226,1857 @@ def test_empty_feature_table_gives_suppressed_report(tmp_path, monkeypatch):
     json.dumps(rep)
     assert rep["counts"]["rows"] == 0
     assert rep["features"]["ppg_hr_mean_all"]["p50"] == {"suppressed": "fewer than 10 values"}
+
+
+# ---------------------------------------------------------------------------
+# Step 4 (SYNTHETIC only): person split, cross-validated pipeline check, comparison report
+# ---------------------------------------------------------------------------
+STEP4_PEOPLE = 120  # about 17 people in the test part and 21 per fold: every count is at least K
+STEP4_NO_CUT = (0, 1)  # people whose windows all sit in the middle: no cut rows, never in the test
+STEP4_METRICS = ("f1_class1", "balanced_accuracy", "f1_macro", "accuracy", "pr_auc", "roc_auc")
+SUPPRESSED = {"suppressed": "fewer than 10 values"}
+STEP4_SENSORS = ("ACC", "GYR", "GRAV", "HRM", "HRM_RAW", "PRESSURE", "LIGHT")
+
+
+def _person_id(p):
+    """Person ids are >= 1000 and spread out, so no count in a report can equal one."""
+    return 5000 + 37 * p
+
+
+def _step4_frame(n_people=STEP4_PEOPLE, rows=30, seed=0, arousal_mean=56.0, effect=12.0) -> pd.DataFrame:
+    """A feature table in the shape of build_features, on synthetic values. The injected effect:
+    hrm_v1_mean_pre rises with arousal. The people in STEP4_NO_CUT sit in the middle for every window."""
+    rng = np.random.default_rng(seed)
+    n = n_people * rows
+    person = np.repeat(np.arange(n_people), rows)
+    arousal = np.clip(np.round(rng.normal(arousal_mean, 22, n)), 0, 100)
+    valence = np.clip(np.round(rng.normal(57, 20, n)), 0, 100)
+    arousal[rng.random(n) < 0.08] = 50  # exact 50: no label (D5)
+    valence[rng.random(n) < 0.08] = 50
+    middle = np.isin(person, STEP4_NO_CUT)
+    arousal[middle] = 55
+    valence[middle] = 45
+    ts = pd.Timestamp("2026-01-05") + pd.to_timedelta(np.arange(n), unit="h")
+    frame = pd.DataFrame({
+        "event_idx": np.arange(n), "folder_key": 2000 + person, "group_id": _person_id(person),
+        "i_group": 1 + person % 2, "emotion_ts": ts, "hour": ts.hour, "weekday": ts.day_of_week,
+        "source": rng.choice(["SCHEDULED", "ML_MODEL", "SELF_TRIGGERED"], n, p=[0.6, 0.3, 0.1]),
+        "intense_emotion": rng.choice(["YES", "NO", "DONT_KNOW"], n),
+        "arousal": arousal, "valence": valence,
+        "in_middle": False, "label_high": np.nan,  # placeholders: prepare_step4 recomputes both
+    })
+    for s in STEP4_SENSORS:
+        frame[f"cov_{s}"] = rng.uniform(0.9, 1.0, n)  # whole window: the filter
+        frame[f"missing_{s}"] = 0.0
+        frame[f"cov_{s}_pre"] = rng.uniform(0.85, 1.0, n)  # pre window: a feature, never a filter
+    frame.loc[rng.random(n) < 0.05, "cov_ACC_pre"] = 0.7997  # pre just under 0.8, whole window fine
+    frame.loc[rng.random(n) < 0.03, "cov_ACC"] = 0.5  # poor: ACC is strict
+    frame.loc[rng.random(n) < 0.02, "cov_HRM"] = np.nan  # no value: poor, HRM is strict
+    absent = rng.random(n) < 0.03  # the sensor is absent: not counted, GRAV and LIGHT are lenient
+    frame.loc[absent, "cov_LIGHT"] = 0.0
+    frame.loc[absent, "missing_LIGHT"] = 1.0
+    frame.loc[rng.random(n) < 0.03, "cov_GRAV"] = 0.0
+    frame.loc[frame["cov_GRAV"] == 0.0, "missing_GRAV"] = 1.0
+    frame["hrm_v1_mean_pre"] = 70 + effect * (arousal > 50) + rng.normal(0, 8, n)
+    frame["hrm_v2_mean_pre"] = rng.normal(0.5, 0.1, n)
+    frame["hrm_v3_mean_pre"] = rng.normal(10, 1, n)
+    frame["hrm_v4_mean_all"] = rng.normal(20, 1, n)
+    frame["motion_active_frac_pre"] = rng.uniform(0, 1, n)
+    frame["motion_x_all"] = rng.normal(0, 1, n)
+    frame["light_mean_pre"] = rng.normal(100, 5, n)
+    return frame
+
+
+@pytest.fixture(scope="module")
+def step4_data():
+    """(prepared frame, prepare counts, split) on the synthetic table, built once for the module."""
+    prepared, counts = sm.prepare_step4(_step4_frame())
+    return prepared, counts, sm.make_split(prepared)
+
+
+def _cv_models() -> dict:
+    from sklearn.dummy import DummyClassifier
+    from sklearn.linear_model import LogisticRegression
+
+    return {"dummy": DummyClassifier(strategy="most_frequent"),
+            "logistic": LogisticRegression(class_weight="balanced", max_iter=2000)}
+
+
+def _expected_fails(frame: pd.DataFrame) -> dict:
+    """Per sensor, the rows that fail the coverage rule. Written out again here, not shared with the code."""
+    fails = {}
+    for s in STEP4_SENSORS:
+        cov = frame[f"cov_{s}"]
+        missing = cov.isna() | (frame[f"missing_{s}"] == 1)
+        if s in ("ACC", "GYR", "HRM", "HRM_RAW"):  # a missing sensor is poor coverage
+            fails[s] = ~(cov >= 0.8) | missing
+        else:  # GRAV, PRESSURE, LIGHT: a missing sensor is not counted
+            fails[s] = ~missing & ~(cov >= 0.8)
+    return fails
+
+
+def test_prepare_step4_drops_unlabelled_and_poor_coverage_and_counts_add_up(step4_data):
+    prepared, counts, _ = step4_data
+    frame = _step4_frame()
+    labelled = frame["arousal"] != 50
+    fails = _expected_fails(frame)
+    poor = pd.concat(fails.values(), axis=1).any(axis=1)
+    assert list(counts) == ["rows_in", "dropped_label_nan", "dropped_coverage",
+                            "dropped_coverage_by_sensor", "rows_out", "n_groups"]
+    assert all(type(counts[k]) is int for k in ("rows_in", "dropped_label_nan", "dropped_coverage",
+                                                  "rows_out", "n_groups"))
+    assert counts["rows_in"] == len(frame)
+    assert counts["dropped_label_nan"] == int((~labelled).sum()) > 0
+    assert counts["dropped_coverage"] == int((labelled & poor).sum()) > 0
+    assert counts["rows_in"] == counts["dropped_label_nan"] + counts["dropped_coverage"] + counts["rows_out"]
+    expected_by_sensor = {}
+    for s, f in fails.items():
+        n = int((labelled & f).sum())
+        expected_by_sensor[s] = n if n == 0 or n >= sm.K else "suppressed"
+    assert counts["dropped_coverage_by_sensor"] == expected_by_sensor
+    assert len(prepared) == counts["rows_out"]
+    assert counts["n_groups"] == prepared["group_id"].nunique()
+    assert prepared["label_high"].notna().all()
+    assert prepared.index.equals(pd.RangeIndex(len(prepared)))
+    assert (prepared["cov_ACC_pre"] < 0.8).any()  # a pre-window value under 0.8 is kept
+
+
+def _coverage_cases() -> pd.DataFrame:
+    """Hand-made rows for the coverage rule. Every sensor is good unless the case says otherwise."""
+    frame = pd.DataFrame({"row_id": np.arange(14), "group_id": 5000, "arousal": 70.0, "valence": 30.0})
+    for s in STEP4_SENSORS:
+        frame[f"cov_{s}"] = 1.0
+        frame[f"missing_{s}"] = 0.0
+        frame[f"cov_{s}_pre"] = 1.0
+    cases = {
+        1: {"cov_ACC_pre": 0.7997, "cov_ACC": 0.95},  # pre just under 0.8, whole window fine: kept
+        2: {"cov_ACC": 0.5},  # poor
+        3: {"cov_ACC": 0.0, "missing_ACC": 1.0},  # ACC missing: poor
+        4: {"cov_HRM": np.nan, "missing_HRM": np.nan},  # no value for HRM: poor
+        5: {"cov_HRM_RAW": 0.0, "missing_HRM_RAW": 1.0},  # HRM_RAW missing: poor
+        6: {"cov_GYR": 0.0, "missing_GYR": 1.0},  # GYR missing: poor
+        7: {"cov_GRAV": 0.0, "missing_GRAV": 1.0},  # GRAV missing: not counted, kept
+        8: {"cov_PRESSURE": 0.0, "missing_PRESSURE": 1.0},  # PRESSURE missing: not counted, kept
+        9: {"cov_LIGHT": 0.0, "missing_LIGHT": 1.0},  # LIGHT missing: not counted, kept
+        10: {"cov_PRESSURE": 0.5},  # present and low: poor
+        11: {"cov_LIGHT": np.nan, "missing_LIGHT": np.nan},  # no value for LIGHT: not counted, kept
+        12: {"cov_ACC": 0.8},  # exactly 0.8 is enough
+        13: {"arousal": 50.0, "cov_ACC": 0.1},  # no label: dropped as unlabelled, not as coverage
+    }
+    for row, values in cases.items():
+        for col, value in values.items():
+            frame.loc[row, col] = value
+    return frame
+
+
+def test_prepare_step4_coverage_rule_row_by_row():
+    prepared, counts = sm.prepare_step4(_coverage_cases())
+    assert prepared["row_id"].tolist() == [0, 1, 7, 8, 9, 11, 12]
+    assert counts["rows_in"] == 14 and counts["dropped_label_nan"] == 1
+    assert counts["dropped_coverage"] == 6 and counts["rows_out"] == 7
+    assert counts["dropped_coverage_by_sensor"] == {
+        "ACC": "suppressed", "GYR": "suppressed", "GRAV": 0, "HRM": "suppressed",
+        "HRM_RAW": "suppressed", "PRESSURE": "suppressed", "LIGHT": 0}
+
+
+def test_prepare_step4_recomputes_labels_and_cut_flags_without_touching_the_input():
+    frame = _step4_frame()
+    before = frame.copy()
+    prepared, _ = sm.prepare_step4(frame)
+    a, v = prepared["arousal"], prepared["valence"]
+    assert (prepared["label_high"] == (a > 50).astype(float)).all()
+    assert (prepared["cut_square"] == ~(a.between(40, 60) & v.between(40, 60))).all()
+    assert (prepared["cut_arousal"] == ~a.between(40, 60)).all()
+    assert prepared["cut_square"].dtype == bool and prepared["cut_arousal"].dtype == bool
+    pd.testing.assert_frame_equal(frame, before)
+
+
+def test_model_features_pre_and_all_drop_hrm_v2_to_v4_and_the_cut_flags(step4_data):
+    prepared, _, _ = step4_data
+    cols = list(prepared.columns)
+    pre, every = sm.model_features(cols, "pre"), sm.model_features(cols, "all")
+    assert {"hrm_v1_mean_pre", "motion_active_frac_pre", "cov_ACC_pre", "light_mean_pre"} <= set(pre)
+    assert "motion_x_all" in every and "motion_x_all" not in pre
+    assert set(pre) <= set(every)
+    for names in (pre, every):
+        assert not [c for c in names if c.startswith(("hrm_v2_", "hrm_v3_", "hrm_v4_"))]
+        assert not set(names) & {*sm.NON_FEATURES, "cut_square", "cut_arousal"}
+    assert every == [c for c in cols if c in set(every)]  # input order kept
+
+
+def test_model_features_on_plain_names_and_a_bad_segment():
+    cols = ["a_pre", "b_all", "hrm_v2_mean_pre", "hrm_v1_mean_pre", "cut_square", "cut_arousal", "hour"]
+    assert sm.model_features(cols, "pre") == ["a_pre", "hrm_v1_mean_pre"]
+    assert sm.model_features(cols) == ["a_pre", "hrm_v1_mean_pre"]  # pre is the default
+    assert sm.model_features(cols, "all") == ["a_pre", "b_all", "hrm_v1_mean_pre"]
+    with pytest.raises(ValueError):
+        sm.model_features(cols, "post")
+
+
+def test_make_split_gives_each_person_one_part_and_about_15_percent_to_test(step4_data):
+    prepared, _, split = step4_data
+    people = prepared["group_id"].nunique()
+    assert split["group_id"].is_unique and set(split["group_id"]) == set(prepared["group_id"])
+    assert set(split["part"]) == {"test", "fold0", "fold1", "fold2", "fold3", "fold4"}
+    n_test = int((split["part"] == "test").sum())
+    assert abs(n_test - 0.15 * people) <= 0.85 * people / 5  # within one fold of 15%
+
+
+def test_make_split_is_deterministic_and_keeps_people_without_cut_rows_out_of_test(step4_data):
+    prepared, _, split = step4_data
+    pd.testing.assert_frame_equal(sm.make_split(prepared), split)
+    parts = split.set_index("group_id")["part"]
+    first, second = _person_id(STEP4_NO_CUT[0]), _person_id(STEP4_NO_CUT[1])
+    assert parts[first] == "fold0" and parts[second] == "fold1"  # round-robin by sorted id
+
+
+def test_make_split_needs_rows_in_the_cut():
+    df = pd.DataFrame({"group_id": [1, 2], "label_high": [1.0, 0.0], "cut_square": [False, False]})
+    with pytest.raises(ValueError):
+        sm.make_split(df)
+
+
+def test_group_split_report_counts_add_up_and_no_person_id_appears(step4_data):
+    prepared, _, split = step4_data
+    rep = sm.group_split_report(prepared, split)
+    text = json.dumps(rep)  # plain JSON types only
+    folds = [f"fold{k}" for k in range(5)]
+    assert rep["cut_col"] == "cut_square" and rep["n_groups_total"] == prepared["group_id"].nunique()
+    assert rep["groups_in_two_parts"] == 0 and rep["groups_unassigned"] == 0
+    assert rep["test"]["n_groups"] + sum(rep[f]["n_groups"] for f in folds) == rep["n_groups_total"]
+    assert rep["cv_total"]["n_groups"] == rep["n_groups_total"] - rep["test"]["n_groups"]
+    assert rep["test"]["rows_all"] + rep["cv_total"]["rows_all"] == len(prepared)
+    assert rep["cv_total"]["rows_after_cut"] == sum(rep[f]["rows_after_cut"] for f in folds)
+    assert set(rep["test"]["share_by_source_after_cut"]) == {"ML_MODEL", "SCHEDULED", "SELF_TRIGGERED"}
+    ids = {int(g) for g in prepared["group_id"].unique()}
+    tokens = {int(t) for t in re.findall(r"(?<![\d.])\d+(?![\d.])", text)}  # integer tokens only
+    assert not ids & tokens
+    for leak in _leak_strings():
+        assert leak not in text, leak
+
+
+def test_group_split_report_flags_a_person_listed_twice_or_missing(step4_data):
+    prepared, _, split = step4_data
+    twice = pd.concat([split, split.iloc[[0]]], ignore_index=True)
+    assert sm.group_split_report(prepared, twice)["groups_in_two_parts"] == 1
+    missing = sm.group_split_report(prepared, split.iloc[1:])
+    assert missing["groups_unassigned"] == 1 and missing["groups_in_two_parts"] == 0
+
+
+def test_group_split_report_suppresses_counts_under_k():
+    prepared, _ = sm.prepare_step4(_step4_frame(n_people=40))
+    rep = sm.group_split_report(prepared, sm.make_split(prepared))
+    assert rep["test"]["n_groups"] == "suppressed"  # about 6 people: below K
+    assert isinstance(rep["cv_total"]["n_groups"], int)
+
+
+
+
+def test_cv_evaluate_structure_threshold_and_logistic_beats_dummy(step4_data):
+    prepared, _, split = step4_data
+    features = sm.model_features(prepared.columns, "pre")
+    res = sm.cv_evaluate(prepared, split, features, _cv_models(), n_jobs=1)
+    json.dumps(res)  # plain JSON types only
+    assert res["train_cut"] == "cut_square" and res["tune_metric"] == "balanced_accuracy"
+    assert res["n_folds"] == 5 and res["n_features"] == len(features)
+    assert set(res["scored_rows"]) == {"main", "realistic", "arousal_cut"}
+    assert set(res["models"]) == {"dummy", "logistic"}
+    scored_people = split.loc[split["part"] != "test", "group_id"]  # the test people are never scored
+    class0_cut = int((prepared["cut_square"] & (prepared["label_high"] == 0)
+                      & prepared["group_id"].isin(scored_people)).sum())
+    for m in res["models"].values():
+        assert {"threshold", "at_0_5", "confusion_matrix", "scheduled_only", "realistic", "arousal_cut_scores",
+                "fit_seconds", "size_kb", "latency_ms_per_sample", "false_positive_rate_high_motion",
+                "false_positive_rate_low_motion", "n_high_motion_rows", "n_low_motion_rows",
+                "n_motion_nan_rows", "high_motion_rule", *STEP4_METRICS} <= set(m)
+        assert 0.0 < m["threshold"] < 1.0  # the grid is 0.01 .. 0.99
+        assert len(m["f1_class1"]["per_fold"]) == 5
+        assert set(m["scheduled_only"]) == set(m["realistic"]) == set(m["arousal_cut_scores"]) == set(STEP4_METRICS)
+        assert set(m["at_0_5"]) == {"f1_class1", "balanced_accuracy"}
+        assert m["confusion_matrix"]["labels"] == ["0", "1"] and len(m["confusion_matrix"]["counts"]) == 2
+        for rate in (m["false_positive_rate_high_motion"], m["false_positive_rate_low_motion"]):
+            assert 0.0 <= rate <= 1.0
+        for count in ("n_high_motion_rows", "n_low_motion_rows", "n_motion_nan_rows"):
+            assert isinstance(m[count], int)
+        assert m["high_motion_rule"] == "ge_p75"  # uniform motion: the 75th percentile is not the maximum
+        # high, low and missing motion partition the class-0 cut rows
+        assert m["n_high_motion_rows"] + m["n_low_motion_rows"] + m["n_motion_nan_rows"] == class0_cut
+    logistic, dummy = res["models"]["logistic"], res["models"]["dummy"]
+    assert logistic["f1_class1"]["mean"] > dummy["f1_class1"]["mean"]
+    assert logistic["roc_auc"]["mean"] > 0.75
+
+
+def test_cv_evaluate_never_reads_test_rows(step4_data):
+    prepared, _, split = step4_data
+    features = sm.model_features(prepared.columns, "pre")
+    base = sm.cv_evaluate(prepared, split, features, _cv_models(), n_jobs=1)
+    rows = prepared["group_id"].isin(split.loc[split["part"] == "test", "group_id"])
+    changed = prepared.copy()  # the test people get random features and flipped labels
+    changed.loc[rows, features] = np.random.default_rng(1).normal(0, 1000, (int(rows.sum()), len(features)))
+    changed.loc[rows, "label_high"] = 1.0 - changed.loc[rows, "label_high"]
+    other = sm.cv_evaluate(changed, split, features, _cv_models(), n_jobs=1)
+    for name in base["models"]:
+        for key in ("threshold", "confusion_matrix", "scheduled_only", "realistic", *STEP4_METRICS):
+            assert other["models"][name][key] == base["models"][name][key], (name, key)
+
+
+def test_cv_evaluate_records_a_failing_model_and_runs_the_others(step4_data):
+    from sklearn.base import BaseEstimator, ClassifierMixin
+
+    class BoomError(RuntimeError):
+        pass
+
+    class Boom(BaseEstimator, ClassifierMixin):
+        def fit(self, X, y):
+            raise BoomError(f"row {X.shape[0]} is not a number")
+
+    prepared, _, split = step4_data
+    features = sm.model_features(prepared.columns, "pre")
+    res = sm.cv_evaluate(prepared, split, features, {"boom": Boom(), **_cv_models()}, n_jobs=1)
+    assert res["models"]["boom"] == {"error": "BoomError", "stage": "fit"}  # class name only, never the message
+    assert "is not a number" not in json.dumps(res)
+    assert res["models"]["logistic"]["f1_class1"]["mean"] is not None
+    assert res["models"]["dummy"]["f1_class1"]["mean"] is not None
+
+
+def test_cv_evaluate_parallel_gives_the_same_numbers_as_one_job(step4_data):
+    prepared, _, split = step4_data
+    features = sm.model_features(prepared.columns, "pre")
+    one = sm.cv_evaluate(prepared, split, features, _cv_models(), n_jobs=1)
+    two = sm.cv_evaluate(prepared, split, features, _cv_models(), n_jobs=2)
+    # timing differs run to run; size_kb can differ by a few bytes (pickle memo of a pipe that came back
+    # from a worker), so only the numbers the decisions rest on are compared
+    timing = {"fit_seconds", "latency_ms_per_sample", "size_kb"}
+    for name in one["models"]:
+        for key in set(one["models"][name]) - timing:
+            assert two["models"][name][key] == one["models"][name][key], (name, key)
+
+
+
+
+def test_cv_evaluate_without_the_motion_column_gives_no_motion_rates(step4_data):
+    prepared, _, split = step4_data
+    features = sm.model_features(prepared.columns, "pre")
+    res = sm.cv_evaluate(prepared, split, features, _cv_models(), n_jobs=1, high_motion_col="no_such_column")
+    dummy = res["models"]["dummy"]
+    for key in ("false_positive_rate_high_motion", "false_positive_rate_low_motion", "n_high_motion_rows",
+                "n_low_motion_rows", "n_motion_nan_rows", "high_motion_rule"):
+        assert dummy[key] is None, key
+
+
+def test_confusion_cells_under_k_hide_the_next_smallest_too():
+    y = np.array([0] * 40 + [0] * 3 + [1] * 12 + [1] * 20)
+    proba = np.array([0.1] * 40 + [0.9] * 3 + [0.1] * 12 + [0.9] * 20)
+    assert sm._confusion(y, proba, 0.5) == {"labels": ["0", "1"], "counts": [[40, "suppressed"],
+                                                                             ["suppressed", 20]]}
+
+
+def test_rate_k_hides_a_small_count_of_firing_or_quiet_rows():
+    assert sm._rate_k(3, 40) == SUPPRESSED  # 3 rows fired
+    assert sm._rate_k(37, 40) == SUPPRESSED  # 3 rows did not fire
+    assert sm._rate_k(9, 40) == SUPPRESSED and sm._rate_k(31, 40) == SUPPRESSED  # K - 1 on either side
+    assert sm._rate_k(5, 9) == SUPPRESSED  # the denominator is under K
+    assert sm._rate_k(0, 40) == 0.0  # no row fired: shown
+    assert sm._rate_k(40, 40) == 1.0  # every row fired: shown
+    assert sm._rate_k(10, 40) == 0.25 and sm._rate_k(30, 40) == 0.75  # K on either side: shown
+
+
+@pytest.mark.parametrize("high_proba", [[0.9] * 3 + [0.1] * 37, [0.9] * 37 + [0.1] * 3],
+                         ids=["three fired", "three quiet"])
+def test_motion_rates_hide_a_small_count_on_either_side(high_proba):
+    # 40 class-0 cut rows per motion group; in the high group 3 rows are on the other side of the rate
+    v = pd.DataFrame({"fold": 0, "cut": True, "cut_arousal": True, "y": 0, "p75": 0.5, "ceiling": False,
+                      "motion": [0.9] * 40 + [0.1] * 40, "proba": high_proba + [0.1] * 40})
+    rates = sm._motion_rates(v, 0.6, True)
+    assert rates["false_positive_rate_high_motion"] == SUPPRESSED
+    assert rates["false_positive_rate_low_motion"] == 0.0  # no low-motion row fired: shown
+    assert rates["n_high_motion_rows"] == 40 and rates["n_low_motion_rows"] == 40
+
+
+def test_pooled_k_hides_the_whole_block_when_one_confusion_cell_is_small():
+    y = np.array([0] * 39 + [0] + [1] * 40)  # 40 negatives, 40 positives
+    proba = np.array([0.1] * 39 + [0.9] + [0.9] * 40)  # one negative fires: fp = 1, the other cells are large
+    frame = pd.DataFrame({"y": y, "proba": proba})
+    assert sm._pooled_k(frame, 0.5) == {name: SUPPRESSED for name in sm._METRICS}
+    assert isinstance(sm._pooled(frame, 0.5)["balanced_accuracy"], float)  # the plain pooled block would show it
+
+
+def test_pooled_k_shows_the_metrics_when_every_cell_is_zero_or_at_least_k():
+    frame = pd.DataFrame({"y": [1] * 40 + [0] * 40, "proba": [0.9] * 40 + [0.1] * 40})  # tp 40, tn 40, fp = fn = 0
+    assert sm._pooled_k(frame, 0.5) == sm._pooled(frame, 0.5)
+    assert sm._pooled_k(frame, 0.5)["f1_class1"] == 1.0
+    assert sm._pooled_k(frame.iloc[:5], 0.5) == {name: SUPPRESSED for name in sm._METRICS}  # under K rows
+
+
+
+def _fake_results() -> dict:
+    """A comparison result of the shape cv_evaluate returns (the numbers are invented)."""
+    def block(mean):
+        return {"mean": mean, "std": 0.02, "per_fold": [mean] * 5}
+
+    def pooled(f1):
+        return {name: (f1 if name == "f1_class1" else None) for name in STEP4_METRICS}
+
+    def model(f1, bal, scheduled_f1, realistic_f1):
+        return {"threshold": 0.37, "at_0_5": {"f1_class1": f1, "balanced_accuracy": 0.6},
+                "f1_class1": block(f1), "balanced_accuracy": block(bal), "f1_macro": block(0.6),
+                "accuracy": block(0.7), "pr_auc": block(0.8), "roc_auc": block(0.75),
+                "confusion_matrix": {"labels": ["0", "1"], "counts": [[30, 12], [8, 50]]},
+                "scheduled_only": pooled(scheduled_f1), "realistic": pooled(realistic_f1),
+                "arousal_cut_scores": pooled(f1),
+                "false_positive_rate_high_motion": 0.21, "false_positive_rate_low_motion": 0.1,
+                "n_high_motion_rows": 400, "n_low_motion_rows": 900, "n_motion_nan_rows": 0,
+                "fit_seconds": 1.5, "size_kb": 12.3, "latency_ms_per_sample": 0.05}
+
+    return {"train_cut": "cut_square", "tune_metric": "balanced_accuracy", "n_features": 10, "n_folds": 5,
+            "scored_rows": {"main": 900, "realistic": 1500, "arousal_cut": 1200},
+            "models": {"logistic": model(0.70, 0.60, 0.72, 0.6),
+                       "dummy": model(0.80, 0.50, SUPPRESSED, SUPPRESSED),
+                       "svm_rbf": {"error": "MemoryError", "stage": "fit"}}}
+
+
+
+def test_comparison_table_has_one_row_per_model_and_failed_models_last():
+    table = sm.comparison_table(_fake_results())  # sorted by balanced accuracy, the default
+    assert list(table["model"]) == ["logistic", "dummy", "svm_rbf"]
+    assert list(table.columns)[0] == "model" and list(table.columns)[-1] == "error"
+    assert table.loc[0, "f1_class1"] == "0.7000 ± 0.0200"
+    assert table.loc[0, "threshold"] == 0.37
+    assert table.loc[1, "realistic_f1_class1"] == sm.SUPPRESSED_TEXT
+    assert table.loc[2, "error"] == "MemoryError" and pd.isna(table.loc[2, "f1_class1"])
+
+
+def test_comparison_table_sort_key_is_chosen_and_checked():
+    res = _fake_results()
+    assert list(sm.comparison_table(res, sort_by="f1_class1")["model"]) == ["dummy", "logistic", "svm_rbf"]
+    assert list(sm.comparison_table(res)["model"]) == ["logistic", "dummy", "svm_rbf"]
+    with pytest.raises(ValueError):
+        sm.comparison_table(res, sort_by="accuracy")
+
+
+def test_write_comparison_writes_the_json_and_a_markdown_table(tmp_path, monkeypatch):
+    monkeypatch.setattr(sm, "REPORTS", tmp_path)
+    res = _fake_results()
+    json_path, md_path = sm.write_comparison(res, "comparison_test")
+    assert json_path == tmp_path / "comparison_test.json" and md_path == tmp_path / "comparison_test.md"
+    assert json.loads(json_path.read_text()) == res
+    text = md_path.read_text()
+    rows = [line for line in text.splitlines() if line.startswith("|")]
+    assert len(rows) == 2 + 3  # header, rule, one row per model
+    assert rows[0].startswith("| model |") and "balanced_accuracy" in rows[0]
+    assert "cut_square" in text and "n_folds: 5" in text and "0.7000 ± 0.0200" in text
+    for leak in _leak_strings():
+        assert leak not in text, leak
+
+
+def test_tune_metric_changes_the_threshold_on_a_weak_signal():
+    from sklearn.linear_model import LogisticRegression
+
+    prepared, _ = sm.prepare_step4(_step4_frame(arousal_mean=62.0, effect=3.0))  # signal AUC about 0.6
+    split = sm.make_split(prepared)
+    features = sm.model_features(prepared.columns, "pre")
+    share = prepared.loc[prepared["cut_square"], "label_high"].mean()
+    assert 0.68 <= share <= 0.76  # about 72% class 1 after the cut
+    models = {"logistic": LogisticRegression(class_weight="balanced", max_iter=2000)}
+    by_f1 = sm.cv_evaluate(prepared, split, features, models, tune_metric="f1_class1", n_jobs=1)
+    by_ba = sm.cv_evaluate(prepared, split, features, models, tune_metric="balanced_accuracy", n_jobs=1)
+    assert by_f1["tune_metric"] == "f1_class1" and by_ba["tune_metric"] == "balanced_accuracy"
+    # F1 of class 1 rewards predicting almost everything as 1: the threshold sits in the bottom tail.
+    # On this data it is 0.26 (98.7% of rows predicted 1), not the 0.1 or less the brief hoped for: F1 only
+    # gains about 0.0006 by dropping the lowest ~1% of probabilities.
+    f1_model, ba_model = by_f1["models"]["logistic"], by_ba["models"]["logistic"]
+    assert f1_model["threshold"] <= 0.3
+    assert ba_model["threshold"] > f1_model["threshold"]
+    assert ba_model["balanced_accuracy"]["mean"] > 0.55
+    assert f1_model["balanced_accuracy"]["mean"] < ba_model["balanced_accuracy"]["mean"]
+    assert ba_model["roc_auc"]["mean"] < 0.7  # weak on purpose
+
+
+def test_bad_options_are_refused_before_any_fit(step4_data):
+    prepared, _, split = step4_data
+    features = sm.model_features(prepared.columns, "pre")
+    with pytest.raises(ValueError):
+        sm.cv_evaluate(prepared, split, features, _cv_models(), tune_metric="roc_auc")
+    with pytest.raises(ValueError):
+        sm.cv_evaluate(prepared, split, features, _cv_models(), train_cut="cut_other")
+    with pytest.raises(ValueError):
+        sm.comparison_table(_fake_results(), sort_by="accuracy")
+
+
+def test_the_three_training_variants_score_the_same_rows(step4_data):
+    prepared, _, split = step4_data
+    features = sm.model_features(prepared.columns, "pre")
+    runs = {variant: sm.cv_evaluate(prepared, split, features, _cv_models(), train_cut=variant, n_jobs=1)
+            for variant in ("cut_square", "cut_arousal", None)}
+    scored = [run["scored_rows"] for run in runs.values()]
+    assert scored[0] == scored[1] == scored[2]
+    assert scored[0]["main"] > 0 and scored[0]["main"] < scored[0]["realistic"]  # the middle is in realistic
+    assert [run["train_cut"] for run in runs.values()] == ["cut_square", "cut_arousal", None]
+    for run in runs.values():
+        assert set(run["models"]["logistic"]["arousal_cut_scores"]) == set(STEP4_METRICS)
+
+
+def test_people_missing_from_the_split_are_refused_by_count(step4_data):
+    prepared, _, split = step4_data
+    features = sm.model_features(prepared.columns, "pre")
+    with pytest.raises(ValueError, match=r"^people missing from the split: 1$"):
+        sm.cv_evaluate(prepared, split.iloc[1:], features, _cv_models(), n_jobs=1)
+
+
+def test_group_id_of_another_kind_is_refused(step4_data):
+    prepared, _, split = step4_data
+    features = sm.model_features(prepared.columns, "pre")
+    as_text = split.assign(group_id=split["group_id"].astype(str))
+    with pytest.raises(ValueError, match="group_id"):
+        sm.cv_evaluate(prepared, as_text, features, _cv_models(), n_jobs=1)
+
+
+def test_a_model_with_nan_probabilities_is_an_error_and_the_others_still_run(step4_data):
+    from sklearn.base import BaseEstimator, ClassifierMixin
+
+    class NanProba(BaseEstimator, ClassifierMixin):
+        def fit(self, X, y):
+            self.classes_ = np.array([0, 1])  # a fitted model, so sklearn does not refuse it first
+            return self
+
+        def predict_proba(self, X):
+            return np.full((len(X), 2), np.nan)
+
+    prepared, _, split = step4_data
+    features = sm.model_features(prepared.columns, "pre")
+    seen, final = [], {}
+
+    def done(name, result):
+        seen.append(name)
+        final[name] = result
+
+    res = sm.cv_evaluate(prepared, split, features, {"nan_model": NanProba(), **_cv_models()}, n_jobs=1,
+                         on_model_done=done)
+    assert res["models"]["nan_model"] == {"error": "ValueError", "stage": "predict"}
+    assert seen == ["nan_model", "dummy", "logistic"]  # called once per model, in order
+    assert final == res["models"]
+    assert res["models"]["logistic"]["f1_class1"]["mean"] is not None
+
+
+
+def test_motion_at_a_saturated_75th_percentile_takes_the_rows_at_the_max_as_high(step4_data):
+    prepared, _, split = step4_data
+    saturated = prepared.copy()
+    saturated.loc[np.random.default_rng(3).random(len(saturated)) < 0.4, "motion_active_frac_pre"] = 1.0
+    features = sm.model_features(prepared.columns, "pre")
+    dummy = sm.cv_evaluate(saturated, split, features, _cv_models(), n_jobs=1)["models"]["dummy"]
+    # the 75th percentile of every training fold is the ceiling, so the high group is the rows at the max
+    assert dummy["high_motion_rule"] == "at_max"
+    scored = saturated["group_id"].isin(split.loc[split["part"] != "test", "group_id"])  # test is never scored
+    at_max = scored & saturated["cut_square"] & (saturated["label_high"] == 0) & (saturated["motion_active_frac_pre"] == 1.0)
+    assert dummy["n_high_motion_rows"] == int(at_max.sum()) and dummy["n_high_motion_rows"] >= sm.K
+    assert dummy["n_low_motion_rows"] >= sm.K
+    assert dummy["false_positive_rate_high_motion"] == 1.0  # the dummy predicts 1 for every row
+    class0_cut = int((scored & saturated["cut_square"] & (saturated["label_high"] == 0)).sum())
+    assert dummy["n_high_motion_rows"] + dummy["n_low_motion_rows"] + dummy["n_motion_nan_rows"] == class0_cut
+
+
+def test_group_split_report_hides_a_share_when_its_count_is_hidden():
+    # 40 people, 10 cut rows each: ML_MODEL has 5 rows (under K), SELF_TRIGGERED 95, SCHEDULED 300
+    n = 400
+    group = 5000 + 37 * (np.arange(n) // 10)
+    source = np.array(["SCHEDULED"] * 300 + ["ML_MODEL"] * 5 + ["SELF_TRIGGERED"] * 95)
+    label = np.zeros(n)
+    label[:5] = 1.0  # only 5 high rows
+    df = pd.DataFrame({"group_id": group, "source": source, "label_high": label, "cut_square": True})
+    split = pd.DataFrame({"group_id": np.unique(group), "part": "test"})
+    test = sm.group_split_report(df, split)["test"]
+    assert test["rows_after_cut"] == 400
+    assert test["share_high_after_cut"] == SUPPRESSED  # 5 high rows: the share would show the count
+    by = test["share_by_source_after_cut"]
+    assert by["ML_MODEL"] == {"rows": "suppressed", "share": SUPPRESSED}
+    assert by["SELF_TRIGGERED"] == {"rows": "suppressed", "share": SUPPRESSED}  # next-smallest: total is known
+    assert by["SCHEDULED"] == {"rows": 300, "share": 0.75}
+
+
+def _split_block(people, rows_all, rows_after_cut, share_high, by_source) -> dict:
+    """A group_split_report block with the keys split_report_table reads."""
+    return {"n_groups": people, "rows_all": rows_all, "rows_after_cut": rows_after_cut,
+            "share_high_after_cut": share_high, "share_by_source_after_cut": by_source}
+
+
+def test_save_split_round_trip_keeps_people_parts_and_types(step4_data, tmp_path):
+    split = step4_data[2]  # the module fixture: never changed here
+    data = tmp_path / "data"
+    path = data / "processed" / "split.parquet"  # the parent directory does not exist yet
+    saved = sm.save_split(split, str(path), data_dir=data)
+    assert saved == {"n_groups": int(split["group_id"].nunique()), "n_parts": int(split["part"].nunique())}
+    assert all(type(v) is int for v in saved.values())
+    assert path.exists()
+    loaded = sm.load_split(str(path), data_dir=data)
+    pd.testing.assert_frame_equal(loaded, split.reset_index(drop=True))
+    assert loaded["group_id"].dtype == np.int64
+    assert loaded["part"].map(type).eq(str).all()
+
+
+@pytest.mark.parametrize("breaks", ["duplicate_group", "bad_part", "extra_column", "missing_column",
+                                    "float_group", "missing_group", "no_people"])
+def test_save_split_refuses_a_bad_table_and_writes_nothing(step4_data, tmp_path, breaks):
+    split = step4_data[2]
+    if breaks == "duplicate_group":
+        split = pd.concat([split, split.iloc[:1]], ignore_index=True)
+    elif breaks == "bad_part":
+        split = split.assign(part=np.where(split.index == 0, "fold5", split["part"]))
+    elif breaks == "extra_column":
+        split = split.assign(rows=1)
+    elif breaks == "missing_column":
+        split = split[["group_id"]]
+    elif breaks == "float_group":
+        split = split.astype({"group_id": float})
+    elif breaks == "missing_group":
+        split = split.astype({"group_id": "Int64"})
+        split.loc[0, "group_id"] = pd.NA
+    else:
+        split = split.iloc[:0]
+    data = tmp_path / "data"
+    with pytest.raises(ValueError):
+        sm.save_split(split, data / "split.parquet", data_dir=data)
+    assert not (data / "split.parquet").exists()
+
+
+def test_save_split_refuses_reports_and_paths_outside_data(step4_data, tmp_path, monkeypatch):
+    monkeypatch.setattr(sm, "REPORTS", tmp_path / "reports")
+    split = step4_data[2]
+    # under reports/ (also reached through ..): refused by the reports rule, even inside the data dir
+    for bad in (tmp_path / "reports" / "split.parquet",
+                tmp_path / "data" / ".." / "reports" / "split.parquet"):
+        with pytest.raises(ValueError, match="reports"):
+            sm.save_split(split, bad, data_dir=tmp_path)
+    # outside the data dir
+    with pytest.raises(ValueError):
+        sm.save_split(split, tmp_path / "elsewhere" / "split.parquet", data_dir=tmp_path / "data")
+    assert not (tmp_path / "reports").exists() and not (tmp_path / "elsewhere").exists()
+
+
+def test_split_functions_default_to_the_project_data_dir():
+    import inspect
+
+    assert sm.DATA_DIR == Path(sm.__file__).resolve().parent.parent / "data"
+    for fn in (sm.save_split, sm.load_split):
+        assert inspect.signature(fn).parameters["data_dir"].default == sm.DATA_DIR
+
+
+def test_load_split_casts_types_and_refuses_a_bad_file(tmp_path):
+    data = tmp_path / "data"
+    data.mkdir()
+    pd.DataFrame({"group_id": np.array([7, 9], dtype=np.int32), "part": ["test", "fold0"]}).to_parquet(
+        data / "ok.parquet", index=False)
+    loaded = sm.load_split(data / "ok.parquet", data_dir=data)
+    assert loaded["group_id"].dtype == np.int64 and list(loaded["group_id"]) == [7, 9]
+    assert list(loaded["part"]) == ["test", "fold0"]
+    pd.DataFrame({"group_id": [7, 7], "part": ["test", "fold0"]}).to_parquet(data / "dup.parquet", index=False)
+    with pytest.raises(ValueError):
+        sm.load_split(data / "dup.parquet", data_dir=data)
+    pd.DataFrame({"group_id": [7], "part": ["fold9"]}).to_parquet(data / "part.parquet", index=False)
+    with pytest.raises(ValueError):
+        sm.load_split(data / "part.parquet", data_dir=data)
+
+
+def test_load_split_refuses_a_file_under_reports(tmp_path, monkeypatch):
+    monkeypatch.setattr(sm, "REPORTS", tmp_path / "reports")
+    (tmp_path / "reports").mkdir()
+    pd.DataFrame({"group_id": [7], "part": ["test"]}).to_parquet(
+        tmp_path / "reports" / "split.parquet", index=False)
+    with pytest.raises(ValueError, match="reports"):
+        sm.load_split(tmp_path / "reports" / "split.parquet", data_dir=tmp_path)
+
+
+def test_split_report_table_has_one_row_per_part_in_order(step4_data):
+    prepared, _, split = step4_data
+    rep = sm.group_split_report(prepared, split)
+    table = sm.split_report_table(rep)
+    assert isinstance(table, pd.DataFrame)
+    assert list(table.index) == ["test", "fold0", "fold1", "fold2", "fold3", "fold4", "cv_total"]
+    assert list(table.columns) == ["people", "rows (all)", "rows after cut", "high share after cut",
+                                   "SCHEDULED share", "ML_MODEL share", "SELF_TRIGGERED share"]
+    assert table.loc["test", "people"] == rep["test"]["n_groups"]
+    assert table.loc["cv_total", "rows after cut"] == rep["cv_total"]["rows_after_cut"]
+    assert table.loc["fold2", "SCHEDULED share"] == rep["fold2"]["share_by_source_after_cut"]["SCHEDULED"]["share"]
+
+
+def test_split_report_table_reads_suppressed_as_lt_10_and_missing_as_nan():
+    hidden = {"suppressed": "fewer than 10 values"}
+    by_test = {"SCHEDULED": {"rows": 25, "share": 0.8333},
+               "ML_MODEL": {"rows": "suppressed", "share": hidden},
+               "SELF_TRIGGERED": {"rows": 0, "share": 0.0}}
+    rep = {  # the folds are given out of order and fold0 has nothing shown
+        "cv_total": _split_block(20, 200, 150, 0.7, {"SCHEDULED": {"rows": 120, "share": 0.8}}),
+        "fold1": _split_block(5, 90, 70, 0.6, {"SCHEDULED": {"rows": 60, "share": 0.5714}}),
+        "fold0": _split_block("suppressed", "suppressed", "suppressed", hidden, {}),
+        "test": _split_block("suppressed", 40, 30, hidden, by_test),
+    }
+    table = sm.split_report_table(rep)
+    assert table.shape == (4, 7)
+    assert list(table.index) == ["test", "fold0", "fold1", "cv_total"]
+    test = table.loc["test"]
+    assert test["people"] == "<10" and test["rows (all)"] == 40 and test["rows after cut"] == 30
+    assert test["high share after cut"] == "<10"
+    assert test["SCHEDULED share"] == 0.8333
+    assert test["ML_MODEL share"] == "<10"
+    assert test["SELF_TRIGGERED share"] == 0.0  # a shown zero stays a number
+    fold0 = table.loc["fold0"]
+    assert fold0[["people", "rows (all)", "rows after cut", "high share after cut"]].eq("<10").all()
+    assert fold0[["SCHEDULED share", "ML_MODEL share", "SELF_TRIGGERED share"]].isna().all()
+    fold1 = table.loc["fold1"]
+    assert fold1["people"] == 5 and fold1["SCHEDULED share"] == 0.5714
+    assert pd.isna(fold1["ML_MODEL share"]) and pd.isna(fold1["SELF_TRIGGERED share"])
+    assert table.loc["cv_total", "people"] == 20
+
+
+# ---------------------------------------------------------------------------
+# Step 4b: per-person baseline, heart rate in excess of motion, feature sets, the eight models, the grid
+# ---------------------------------------------------------------------------
+class _FailsToFit(BaseEstimator):
+    """Its fit raises: cv_evaluate records the class name and runs the other models."""
+
+    def fit(self, X, y=None):
+        raise RuntimeError("on purpose")
+
+
+class _Interrupts(BaseEstimator):
+    """Its fit is interrupted: not an Exception, so it stops the run (a crash, as far as the grid can tell)."""
+
+    def fit(self, X, y=None):
+        raise KeyboardInterrupt
+
+
+def _d3_table(n_people=STEP4_PEOPLE, rows=30):
+    """The step-4 synthetic table with heart rate driven by motion, and the ppg, motion_*_early columns
+    the D3 sets need. Returns (prepared table with the _pdev columns, split)."""
+    frame = _step4_frame(n_people=n_people, rows=rows)
+    rng = np.random.default_rng(1)
+    n = len(frame)
+    motion = frame["motion_active_frac_pre"].to_numpy()
+    frame["hrm_v1_mean_pre"] = frame["hrm_v1_mean_pre"] + 30 * motion  # exertion raises the heart rate
+    frame["ppg_hr_mean_pre"] = frame["hrm_v1_mean_pre"] + rng.normal(0, 3, n)
+    frame["ppg_rmssd_pre"] = rng.normal(40, 8, n)
+    frame["motion_linmag_mean_pre"] = motion + rng.normal(0, 0.05, n)
+    frame["motion_linmag_mean_early"] = motion + rng.normal(0, 0.05, n)
+    frame, _ = sm.add_person_baseline(frame, sm.person_baseline_columns(frame.columns))  # before prepare_step4
+    prepared, _ = sm.prepare_step4(frame)
+    return prepared, sm.make_split(prepared)
+
+
+@pytest.fixture(scope="module")
+def d3_data():
+    return _d3_table(n_people=60, rows=20)  # small: the all-models run must stay under a minute
+
+
+def _exertion_frame(n=2000, seed=0) -> pd.DataFrame:
+    """hr = 2 * motion + noise + signal, with signal independent of motion."""
+    rng = np.random.default_rng(seed)
+    motion = rng.uniform(0, 10, n)
+    signal = rng.integers(0, 2, n).astype(float)
+    hr = 2 * motion + rng.normal(0, 0.5, n) + signal
+    return pd.DataFrame({"hr": hr, "motion": motion, "signal": signal})
+
+
+def test_add_person_baseline_subtracts_each_persons_median_and_keeps_nan():
+    df = pd.DataFrame({"group_id": [1, 1, 1, 2, 2, 3], "x": [10.0, 20.0, np.nan, 5.0, 7.0, np.nan]})
+    before = df.copy()
+    out, names = sm.add_person_baseline(df, ["x", "not_a_column"])
+    assert names == ["x_pdev"]
+    # person 1: the median of 10 and 20 is 15 (the NaN is skipped); person 3 has no value, so NaN
+    np.testing.assert_allclose(out["x_pdev"].to_numpy(), [-5.0, 5.0, np.nan, -1.0, 1.0, np.nan])
+    pd.testing.assert_frame_equal(df, before)  # the input is not changed
+
+
+def test_add_person_baseline_reads_no_label_columns():
+    df = pd.DataFrame({"group_id": [1, 1, 2, 2], "hrm_v1_mean_pre": [60.0, 80.0, 90.0, 70.0]})
+    labelled = df.assign(arousal=[10, 90, 50, 60], valence=[20, 80, 40, 30], label_high=[0, 1, 0, 1])
+    plain, names = sm.add_person_baseline(df, ["hrm_v1_mean_pre"])
+    with_labels, names_labelled = sm.add_person_baseline(labelled, ["hrm_v1_mean_pre"])
+    assert names == names_labelled == ["hrm_v1_mean_pre_pdev"]
+    assert list(plain.columns) == ["group_id", "hrm_v1_mean_pre", "hrm_v1_mean_pre_pdev"]
+    pd.testing.assert_series_equal(plain["hrm_v1_mean_pre_pdev"], with_labels["hrm_v1_mean_pre_pdev"])
+
+
+def test_person_baseline_columns_are_the_pre_sensor_features_only(d3_data):
+    prepared, _ = d3_data
+    names = sm.person_baseline_columns(prepared.columns)
+    assert {"hrm_v1_mean_pre", "ppg_hr_mean_pre", "motion_linmag_mean_pre"} <= set(names)
+    assert names == [c for c in sm.model_features(prepared.columns, "pre")
+                     if c.startswith(("hrm_v1_", "ppg_", "motion_", "pressure_", "ped_"))]
+    small = ["hrm_v1_mean_pre", "cov_ACC_pre", "gapmax_ACC_pre_s", "light_mean_pre", "ppg_rmssd_pre",
+             "ped_steps_gain_pre", "pressure_v1_slope_pre", "motion_x_all", "hrm_v2_mean_pre"]
+    assert sm.person_baseline_columns(small) == ["hrm_v1_mean_pre", "ppg_rmssd_pre", "ped_steps_gain_pre",
+                                                 "pressure_v1_slope_pre"]
+
+
+def test_hr_excess_takes_out_the_motion_part_and_keeps_the_signal():
+    df = _exertion_frame()
+    h = sm.HrExcess(["hr"], ["motion"]).fit(df)
+    assert h.regressions_["hr"].coef_[0] == pytest.approx(2.0, abs=0.05)
+    excess = h.transform(df)["hr_excess"].to_numpy()
+    corr_hr = np.corrcoef(df["hr"], df["signal"])[0, 1]
+    corr_excess = np.corrcoef(excess, df["signal"])[0, 1]
+    assert corr_excess > 0.6 and abs(corr_hr) < 0.2
+    assert abs(corr_excess) > 3 * abs(corr_hr)  # far more than the raw heart rate
+
+
+def test_hr_excess_is_fitted_on_the_training_rows_only():
+    train, other = _exertion_frame(seed=0), _exertion_frame(seed=1)
+    other["hr"] = 5 * other["motion"] - 40  # another relation: it must not move the fit
+    h = sm.HrExcess(["hr"], ["motion"]).fit(train)
+    coef = h.regressions_["hr"].coef_.copy()
+    intercept = float(h.regressions_["hr"].intercept_)
+    out = h.transform(other)
+    assert np.array_equal(h.regressions_["hr"].coef_, coef)
+    np.testing.assert_allclose(out["hr_excess"], other["hr"] - (intercept + coef[0] * other["motion"]))
+
+
+def test_hr_excess_defaults_missing_values_clone_and_refused_input():
+    from sklearn.base import clone
+    from sklearn.exceptions import NotFittedError
+
+    rng = np.random.default_rng(2)
+    n = 60
+    motion = rng.uniform(0, 1, n)
+    df = pd.DataFrame({"hrm_v1_mean_pre": 60 + 20 * motion + rng.normal(0, 1, n),
+                       "ppg_hr_mean_pre": 60 + 20 * motion + rng.normal(0, 1, n),
+                       "motion_active_frac_pre": motion, "motion_gyro_mean_early": rng.normal(0, 1, n),
+                       "other": 1.0})
+    df.loc[3, "hrm_v1_mean_pre"] = np.nan  # no heart rate: no excess
+    df.loc[5, "motion_active_frac_pre"] = np.nan  # no motion: imputed
+    h = sm.HrExcess().fit(df)
+    assert h.hr_cols_ == ["hrm_v1_mean_pre", "ppg_hr_mean_pre"]  # hrm_v1_mean_early is not in the table
+    assert h.motion_cols_ == ["motion_active_frac_pre", "motion_gyro_mean_early"]
+    out = h.transform(df)
+    assert list(out.columns) == [*df.columns, "hrm_v1_mean_pre_excess", "ppg_hr_mean_pre_excess"]
+    assert np.isnan(out.loc[3, "hrm_v1_mean_pre_excess"]) and np.isfinite(out.loc[3, "ppg_hr_mean_pre_excess"])
+    assert np.isfinite(out.loc[5, "hrm_v1_mean_pre_excess"])
+    assert "hrm_v1_mean_pre_excess" not in df.columns  # the input is not changed
+    assert clone(h).get_params() == h.get_params()
+    with pytest.raises(TypeError):
+        h.transform(df.to_numpy())
+    with pytest.raises(NotFittedError):
+        sm.HrExcess(["hr"], ["motion"]).transform(df)
+    with pytest.raises(ValueError):
+        sm.HrExcess(["hrm_v1_mean_pre"], []).fit(df)
+
+
+def test_feature_set_names_pdev_columns_and_the_excess_flag(d3_data):
+    prepared, _ = d3_data
+    cols = list(prepared.columns)
+    pdev = [f"{c}_pdev" for c in sm.person_baseline_columns(cols)]
+    assert pdev and all(c in cols for c in pdev)
+    pre, every = sm.feature_set(cols, "pre"), sm.feature_set(cols, "all")
+    assert pre == {"features": sm.model_features(cols, "pre"), "hr_excess": False}
+    assert every == {"features": [c for c in sm.model_features(cols, "all") if not c.endswith("_pdev")],
+                     "hr_excess": False}  # the _pdev columns are never part of pre or all
+    assert sm.feature_set(cols, "pre_d3") == {"features": [*pre["features"], *pdev], "hr_excess": True}
+    assert sm.feature_set(cols, "all_d3") == {"features": [*every["features"], *pdev], "hr_excess": True}
+    with pytest.raises(ValueError, match="feature set"):
+        sm.feature_set(cols, "pre_d4")
+
+
+def test_feature_set_d3_refuses_a_table_without_the_pdev_columns(d3_data):
+    prepared, _ = d3_data
+    raw = [c for c in prepared.columns if not c.endswith("_pdev")]
+    n = len(sm.person_baseline_columns(raw))
+    with pytest.raises(ValueError, match=f"{n} _pdev columns"):
+        sm.feature_set(raw, "pre_d3")
+    assert sm.feature_set(raw, "pre")["hr_excess"] is False  # the plain sets need no _pdev
+
+
+def test_excess_columns_defaults_and_refusals(d3_data):
+    prepared, split = d3_data
+    features = sm.feature_set(prepared.columns, "pre")["features"]
+    hr, motion = sm._excess_columns(features, True)
+    assert hr == ["hrm_v1_mean_pre", "ppg_hr_mean_pre", "ppg_rmssd_pre"]
+    assert motion == [c for c in features if c.startswith("motion_") and c.endswith(("_pre", "_early"))]
+    assert sm._excess_columns(features, False) == (None, None)
+    with pytest.raises(ValueError, match="need hr_excess"):
+        sm._excess_columns(features, False, hr_cols=["hrm_v1_mean_pre"])
+    with pytest.raises(ValueError, match="at least one"):
+        sm.cv_evaluate(prepared, split, ["motion_active_frac_pre"], _cv_models(), n_jobs=1, hr_excess=True)
+    with pytest.raises(ValueError, match="not features"):
+        sm.cv_evaluate(prepared, split, features, _cv_models(), n_jobs=1, hr_excess=True,
+                       hr_cols=["hrm_v9_mean_pre"])
+
+
+def test_step4_models_are_the_eight_and_each_has_predict_proba():
+    from sklearn.base import clone
+
+    models = sm.step4_models()
+    assert list(models) == ["baseline_majority", "logistic_regression", "decision_tree_d6", "random_forest",
+                            "hist_gradient_boosting", "small_mlp", "linear_svm", "rbf_svm"]
+    rng = np.random.default_rng(3)
+    X = rng.normal(size=(120, 4))
+    y = (X[:, 0] + rng.normal(0, 1, 120) > 0).astype(int)
+    for name, model in models.items():
+        proba = clone(model).fit(X, y).predict_proba(X)
+        assert proba.shape == (120, 2) and np.isfinite(proba).all(), name
+
+
+def test_cv_evaluate_with_hr_excess_runs_all_eight_and_counts_the_excess_columns(d3_data):
+    prepared, split = d3_data
+    fs = sm.feature_set(prepared.columns, "pre_d3")
+    res = sm.cv_evaluate(prepared, split, fs["features"], sm.step4_models(), n_jobs=1, hr_excess=True)
+    json.dumps(res)  # plain JSON types only
+    assert res["hr_excess"] is True
+    assert res["n_features"] == len(fs["features"]) + 3  # hrm_v1_mean_pre, ppg_hr_mean_pre, ppg_rmssd_pre
+    assert set(res["models"]) == set(sm.step4_models())
+    failed = {name: m["error"] for name, m in res["models"].items() if "error" in m}
+    assert not failed, failed
+    for m in res["models"].values():
+        assert 0.0 <= m["balanced_accuracy"]["mean"] <= 1.0
+
+
+def _grid_results() -> list:
+    """Two configs of the shape run_grid returns, built on the invented numbers of _fake_results."""
+    first = {**_fake_results(), "config_label": "pre", "feature_set": "pre"}
+    second = {**_fake_results(), "config_label": "pre_d3", "feature_set": "pre_d3", "n_features": 13,
+              "train_cut": None}
+    second["models"]["dummy"]["scheduled_only"]["balanced_accuracy"] = SUPPRESSED
+    return [first, second]
+
+
+def test_grid_table_has_one_row_per_config_and_model_sorted_by_balanced_accuracy():
+    table = sm.grid_table(_grid_results())
+    assert list(table.columns) == ["config", "model", "features", "train_cut", "balanced_accuracy", "f1_class1",
+                                   "roc_auc", "pr_auc", "threshold", "scheduled bal. acc", "realistic bal. acc",
+                                   "arousal-cut bal. acc", "FP high motion", "FP low motion", "size_kb",
+                                   "fit_seconds", "latency_ms", "error"]
+    assert list(zip(table["config"], table["model"])) == [
+        ("pre", "logistic"), ("pre_d3", "logistic"), ("pre", "dummy"), ("pre_d3", "dummy"),
+        ("pre", "svm_rbf"), ("pre_d3", "svm_rbf")]  # failed models last, ties keep the config order
+    assert list(table.loc[4:5, "error"]) == ["MemoryError (fit)", "MemoryError (fit)"]
+    assert table.loc[0, "balanced_accuracy"] == "0.6000 ± 0.0200"
+    assert table.loc[0, "features"] == 10 and table.loc[1, "features"] == 13
+    assert table.loc[0, "train_cut"] == "cut_square" and table.loc[1, "train_cut"] == "all labelled rows"
+    assert table.loc[3, "scheduled bal. acc"] == sm.SUPPRESSED_TEXT  # pre_d3, dummy: its scheduled count is hidden
+    assert table.loc[0, "FP high motion"] == 0.21
+
+
+def test_write_grid_comparison_writes_one_markdown_table_and_nothing_else(tmp_path, monkeypatch):
+    monkeypatch.setattr(sm, "REPORTS", tmp_path)
+    path = sm.write_grid_comparison(_grid_results(), "grid_md")
+    assert path == tmp_path / "grid_md.md"
+    text = path.read_text()
+    rows = [line for line in text.splitlines() if line.startswith("|")]
+    assert len(rows) == 2 + 6  # header, rule, one row per config and model
+    assert rows[0].startswith("| config | model | features |")
+    assert list(tmp_path.iterdir()) == [path]
+    for leak in _leak_strings():
+        assert leak not in text, leak
+
+
+def test_run_grid_saves_after_every_model_and_a_failed_model_does_not_stop_the_grid(d3_data, tmp_path,
+                                                                                    monkeypatch):
+    from sklearn.dummy import DummyClassifier
+    from sklearn.linear_model import LogisticRegression
+
+    monkeypatch.setattr(sm, "REPORTS", tmp_path)
+    prepared, split = d3_data
+    saved = []
+    real_save = sm.save_report
+
+    def spy(obj, name):  # records how many models each save holds
+        saved.append(sum(len(cfg["models"]) for cfg in obj))
+        return real_save(obj, name)
+
+    monkeypatch.setattr(sm, "save_report", spy)
+    configs = [
+        {"label": "pre, square cut", "feature_set": "pre", "train_cut": "cut_square",
+         "models": {"dummy": DummyClassifier(strategy="most_frequent"), "broken": _FailsToFit()}},
+        {"label": "pre_d3, arousal cut", "feature_set": "pre_d3", "train_cut": "cut_arousal",
+         "models": {"logistic": LogisticRegression(class_weight="balanced", max_iter=2000),
+                    "broken": _FailsToFit()}},
+    ]
+    results = sm.run_grid(prepared, split, configs, "grid_test", n_jobs=1)
+    assert saved == [1, 2, 2, 3, 4, 4]  # after each model, and again after each config
+    saved_json = json.loads((tmp_path / "grid_test.json").read_text())
+    assert [cfg["config_label"] for cfg in saved_json] == ["pre, square cut", "pre_d3, arousal cut"]
+    assert [cfg["feature_set"] for cfg in results] == ["pre", "pre_d3"]
+    assert results[1]["hr_excess"] is True and results[1]["partial"] is False
+    assert results[1]["n_features"] == len(sm.feature_set(prepared.columns, "pre_d3")["features"]) + 3
+    assert saved_json[0]["models"]["broken"] == {"error": "RuntimeError", "stage": "fit"}
+    assert "balanced_accuracy" in saved_json[1]["models"]["logistic"]
+    rows = [line for line in (tmp_path / "grid_test.md").read_text().splitlines() if line.startswith("|")]
+    assert len(rows) == 2 + 4 and rows[0].startswith("| config |")
+    json.dumps(results)
+
+
+def test_a_crash_keeps_the_models_that_finished(d3_data, tmp_path, monkeypatch):
+    from sklearn.dummy import DummyClassifier
+
+    monkeypatch.setattr(sm, "REPORTS", tmp_path)
+    prepared, split = d3_data
+    configs = [{"label": "pre", "feature_set": "pre", "train_cut": "cut_square",
+                "models": {"dummy": DummyClassifier(strategy="most_frequent"), "interrupted": _Interrupts()}}]
+    with pytest.raises(KeyboardInterrupt):
+        sm.run_grid(prepared, split, configs, "grid_crash", n_jobs=1)
+    saved = json.loads((tmp_path / "grid_crash.json").read_text())
+    assert list(saved[0]["models"]) == ["dummy"] and saved[0]["partial"] is True
+    assert "balanced_accuracy" in saved[0]["models"]["dummy"]
+    assert (tmp_path / "grid_crash.md").exists()
+
+
+def test_load_grid_gives_pick_final_the_same_pick_as_the_live_results(d3_data, tmp_path, monkeypatch):
+    from sklearn.dummy import DummyClassifier
+    from sklearn.linear_model import LogisticRegression
+
+    monkeypatch.setattr(sm, "REPORTS", tmp_path)
+    prepared, split = d3_data
+    configs = [{"label": "pre", "feature_set": "pre", "train_cut": "cut_square",
+                "models": {"dummy": DummyClassifier(strategy="most_frequent"),
+                           "logistic": LogisticRegression(class_weight="balanced", max_iter=2000)}},
+               {"label": "pre_d3", "feature_set": "pre_d3", "train_cut": None,
+                "models": {"logistic": LogisticRegression(class_weight="balanced", max_iter=2000),
+                           "broken": _FailsToFit()}}]
+    results = sm.run_grid(prepared, split, configs, "grid_resume", n_jobs=1)
+    loaded = sm.load_grid("grid_resume")
+    assert loaded == json.loads(json.dumps(results))
+    assert sm.pick_final(loaded) == sm.pick_final(results)
+
+
+def test_load_grid_skips_the_config_that_was_running_at_a_crash(d3_data, tmp_path, monkeypatch):
+    from sklearn.dummy import DummyClassifier
+
+    monkeypatch.setattr(sm, "REPORTS", tmp_path)
+    prepared, split = d3_data
+    configs = [{"label": "pre", "feature_set": "pre", "train_cut": "cut_square",
+                "models": {"dummy": DummyClassifier(strategy="most_frequent")}},
+               {"label": "pre_d3", "feature_set": "pre_d3", "train_cut": "cut_square",
+                "models": {"dummy": DummyClassifier(strategy="most_frequent"), "interrupted": _Interrupts()}}]
+    with pytest.raises(KeyboardInterrupt):
+        sm.run_grid(prepared, split, configs, "grid_partial", n_jobs=1)
+    saved = json.loads((tmp_path / "grid_partial.json").read_text())
+    assert [cfg["partial"] for cfg in saved] == [False, True]  # the running config is in the save
+    loaded = sm.load_grid("grid_partial")
+    assert [cfg["config_label"] for cfg in loaded] == ["pre"]
+    assert list(sm.pick_final(loaded)["family_best"]) == ["pre"]
+
+
+def test_load_grid_refuses_a_save_with_no_finished_config(d3_data, tmp_path, monkeypatch):
+    from sklearn.dummy import DummyClassifier
+
+    monkeypatch.setattr(sm, "REPORTS", tmp_path)
+    prepared, split = d3_data
+    configs = [{"label": "pre", "feature_set": "pre", "train_cut": "cut_square",
+                "models": {"dummy": DummyClassifier(strategy="most_frequent"), "interrupted": _Interrupts()}}]
+    with pytest.raises(KeyboardInterrupt):
+        sm.run_grid(prepared, split, configs, "grid_none", n_jobs=1)
+    with pytest.raises(ValueError, match="no finished config"):
+        sm.load_grid("grid_none")
+
+
+def test_run_grid_refuses_bad_configs_before_any_fit(d3_data, tmp_path, monkeypatch):
+    from sklearn.dummy import DummyClassifier
+
+    monkeypatch.setattr(sm, "REPORTS", tmp_path)
+    prepared, split = d3_data
+    model = {"dummy": DummyClassifier(strategy="most_frequent")}
+    twice = [{"label": "a", "feature_set": "pre", "train_cut": "cut_square", "models": model}] * 2
+    with pytest.raises(ValueError, match="unique"):
+        sm.run_grid(prepared, split, twice, "grid_bad", n_jobs=1)
+    bad_set = [{"label": "a", "feature_set": "all_d4", "train_cut": "cut_square", "models": model}]
+    with pytest.raises(ValueError, match="feature set"):
+        sm.run_grid(prepared, split, bad_set, "grid_bad", n_jobs=1)
+    assert list(tmp_path.iterdir()) == []  # nothing saved
+
+
+@pytest.mark.parametrize("kind", ["missing_key", "unknown_set", "no_pdev", "bad_cut", "no_models"])
+def test_run_grid_checks_every_config_before_any_fit(d3_data, tmp_path, monkeypatch, kind):
+    from sklearn.dummy import DummyClassifier
+
+    monkeypatch.setattr(sm, "REPORTS", tmp_path)
+    prepared, split = d3_data
+    table, fitted = prepared, []
+    monkeypatch.setattr(sm, "cv_evaluate", lambda *a, **k: fitted.append(1))
+
+    def config(label, feature_set="pre"):
+        return {"label": label, "feature_set": feature_set, "train_cut": "cut_square",
+                "models": {"dummy": DummyClassifier(strategy="most_frequent")}}
+
+    bad = config("bad", "pre_d3" if kind == "no_pdev" else "pre")
+    if kind == "missing_key":
+        del bad["train_cut"]
+    elif kind == "unknown_set":
+        bad["feature_set"] = "all_d4"
+    elif kind == "no_pdev":  # the table without its _pdev columns: the pre_d3 set cannot be built
+        table = prepared[[c for c in prepared.columns if not c.endswith("_pdev")]]
+    elif kind == "bad_cut":
+        bad["train_cut"] = "cut_everything"
+    else:
+        bad["models"] = {}
+    with pytest.raises(ValueError, match="config 2"):
+        sm.run_grid(table, split, [config("a"), config("b"), bad], "grid_check", n_jobs=1)
+    assert fitted == []  # the two good configs were not fitted either
+    assert list(tmp_path.iterdir()) == []  # and nothing was written
+
+
+def test_a_failed_write_keeps_the_old_file_and_leaves_no_temp_file(tmp_path, monkeypatch):
+    monkeypatch.setattr(sm, "REPORTS", tmp_path)
+    json_path = sm.save_report({"a": 1}, "atomic")
+    md_path = sm.write_grid_comparison(_grid_results(), "atomic_grid")
+    old_md = md_path.read_text()
+
+    def disk_full(src, dst):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(sm.os, "replace", disk_full)
+    with pytest.raises(OSError):
+        sm.save_report({"a": 2}, "atomic")
+    with pytest.raises(OSError):
+        sm.write_grid_comparison(_grid_results()[:1], "atomic_grid")
+    assert json.loads(json_path.read_text()) == {"a": 1}
+    assert md_path.read_text() == old_md
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["atomic.json", "atomic_grid.md"]  # no temp file
+
+
+def test_a_failed_save_does_not_stop_the_fitting_and_prints_nothing(d3_data, tmp_path, monkeypatch, capsys):
+    from sklearn.dummy import DummyClassifier
+    from sklearn.linear_model import LogisticRegression
+
+    monkeypatch.setattr(sm, "REPORTS", tmp_path)
+    prepared, split = d3_data
+    real_save, calls = sm.save_report, []
+
+    def flaky(obj, name):  # the first two saves fail, the third works
+        calls.append(name)
+        if len(calls) <= 2:
+            raise OSError("disk full")
+        return real_save(obj, name)
+
+    monkeypatch.setattr(sm, "save_report", flaky)
+    configs = [{"label": "pre", "feature_set": "pre", "train_cut": "cut_square",
+                "models": {"dummy": DummyClassifier(strategy="most_frequent"),
+                           "logistic": LogisticRegression(class_weight="balanced", max_iter=2000)}}]
+    results = sm.run_grid(prepared, split, configs, "grid_flaky", n_jobs=1)
+    assert set(results[0]["models"]) == {"dummy", "logistic"}  # the fitting went on
+    assert "balanced_accuracy" in results[0]["models"]["logistic"]
+    saved = json.loads((tmp_path / "grid_flaky.json").read_text())
+    assert set(saved[0]["models"]) == {"dummy", "logistic"}
+    captured = capsys.readouterr()
+    assert captured.out == "" and captured.err == ""
+
+
+def test_rbf_svm_is_calibrated_without_a_future_warning():
+    import warnings
+
+    from sklearn.base import clone
+    from sklearn.calibration import CalibratedClassifierCV
+
+    model = sm.step4_models()["rbf_svm"]
+    assert isinstance(model, CalibratedClassifierCV) and model.ensemble is False
+    assert model.estimator.kernel == "rbf" and model.estimator.class_weight == "balanced"
+    rng = np.random.default_rng(4)
+    X = rng.normal(size=(120, 4))
+    y = (X[:, 0] + rng.normal(0, 1, 120) > 0).astype(int)
+    with warnings.catch_warnings(record=True) as seen:
+        warnings.simplefilter("always")
+        proba = clone(model).fit(X, y).predict_proba(X)
+    assert proba.shape == (120, 2)
+    assert not [w for w in seen if issubclass(w.category, FutureWarning)]
+
+
+@pytest.mark.parametrize("target, stage", [("_model_result", "score"), ("_deploy_cost", "cost")])
+def test_a_failure_at_each_stage_is_recorded_with_its_stage_and_no_message(step4_data, monkeypatch, target, stage):
+    prepared, _, split = step4_data
+    features = sm.model_features(prepared.columns, "pre")
+
+    def boom(*args, **kwargs):
+        raise ArithmeticError("secret detail in the message")
+
+    monkeypatch.setattr(sm, target, boom)
+    res = sm.cv_evaluate(prepared, split, features, {"dummy": _cv_models()["dummy"]}, n_jobs=1)
+    assert res["models"]["dummy"] == {"error": "ArithmeticError", "stage": stage}
+    assert "secret detail" not in json.dumps(res)
+
+
+def test_a_fit_failure_in_a_worker_process_keeps_its_stage(step4_data):
+    prepared, _, split = step4_data
+    features = sm.model_features(prepared.columns, "pre")
+    res = sm.cv_evaluate(prepared, split, features, {"broken": _FailsToFit(), **_cv_models()}, n_jobs=2)
+    assert res["models"]["broken"] == {"error": "RuntimeError", "stage": "fit"}
+    assert res["models"]["logistic"]["f1_class1"]["mean"] is not None
+
+
+def test_partial_and_finished_entries_have_the_same_keys(d3_data, tmp_path, monkeypatch):
+    from sklearn.dummy import DummyClassifier
+    from sklearn.linear_model import LogisticRegression
+
+    monkeypatch.setattr(sm, "REPORTS", tmp_path)
+    prepared, split = d3_data
+    snapshots = []
+    real_save = sm.save_report
+
+    def spy(obj, name):
+        snapshots.append(json.loads(json.dumps(obj, default=str)))  # what this save wrote, not a live reference
+        return real_save(obj, name)
+
+    monkeypatch.setattr(sm, "save_report", spy)
+    configs = [{"label": "pre", "feature_set": "pre", "train_cut": "cut_square",
+                "models": {"dummy": DummyClassifier(strategy="most_frequent"),
+                           "logistic": LogisticRegression(class_weight="balanced", max_iter=2000)}},
+               {"label": "pre_d3", "feature_set": "pre_d3", "train_cut": None,
+                "models": {"dummy": DummyClassifier(strategy="most_frequent")}}]
+    results = sm.run_grid(prepared, split, configs, "grid_keys", n_jobs=1)
+    finished_keys = set(results[0])
+    assert all(set(entry) == finished_keys for obj in snapshots for entry in obj)
+    partial = snapshots[0][0]  # the first save: one model of the first config is done
+    assert partial["partial"] is True and partial["scored_rows"] is None and partial["n_folds"] == 5
+    assert list(partial["models"]) == ["dummy"]
+    assert results[0]["partial"] is False and results[0]["scored_rows"] is not None
+
+
+# Step 4c: tuning, the pick, the refit, the saved model and the one test. SYNTHETIC data only.
+def _lr(**kwargs):
+    from sklearn.linear_model import LogisticRegression
+
+    return LogisticRegression(class_weight="balanced", max_iter=2000, **kwargs)
+
+
+def test_tuning_spaces_has_the_83_settings_in_five_families():
+    spaces = sm.tuning_spaces()
+    assert {family: len(c) for family, c in spaces.items()} == {
+        "logistic_regression": 14, "rbf_svm": 12, "random_forest": 18, "hist_gradient_boosting": 24,
+        "small_mlp": 15}
+    assert sum(len(c) for c in spaces.values()) == 83
+    for family, cands in spaces.items():
+        assert len(set(cands)) == len(cands) and not any("|" in label for label in cands), family
+    assert list(sm.tuning_spaces()) == list(spaces)  # the same families in the same order on every call
+    assert "l2 C=0.001" in spaces["logistic_regression"] and "l1 C=0.1" in spaces["logistic_regression"]
+    assert "C=1 gamma=0.01" in spaces["rbf_svm"]
+    assert "depth=12 leaf=20 feat=sqrt" in spaces["random_forest"]
+    assert "depth=none leaf=50 feat=0.3" in spaces["random_forest"]
+    assert "lr=0.03 leaves=15 leaf=20 l2=0" in spaces["hist_gradient_boosting"]
+    assert "h=64-32 alpha=0.001" in spaces["small_mlp"]
+
+
+def test_each_setting_carries_the_grid_values_it_is_labelled_with():
+    spaces = sm.tuning_spaces()
+    lr = spaces["logistic_regression"]
+    assert sorted({m.C for k, m in lr.items() if k.startswith("l2")}) == [0.001, 0.003, 0.01, 0.03, 0.1, 0.3, 1, 3, 10]
+    assert sorted({m.C for k, m in lr.items() if k.startswith("l1")}) == [0.01, 0.03, 0.1, 0.3, 1]
+    assert lr["l2 C=0.01"].l1_ratio == 0.0 and lr["l2 C=0.01"].class_weight == "balanced"
+    assert lr["l1 C=0.1"].l1_ratio == 1.0 and lr["l1 C=0.1"].solver == "saga" and lr["l1 C=0.1"].random_state == 42
+    rf = spaces["random_forest"]["depth=none leaf=50 feat=0.3"]
+    assert rf.max_depth is None and rf.min_samples_leaf == 50 and rf.max_features == 0.3
+    assert rf.n_estimators == 300 and rf.class_weight == "balanced" and rf.random_state == 42
+    hgb = spaces["hist_gradient_boosting"]["lr=0.03 leaves=15 leaf=20 l2=0"]
+    assert (hgb.learning_rate, hgb.max_leaf_nodes, hgb.min_samples_leaf, hgb.l2_regularization) == (0.03, 15, 20, 0.0)
+    assert hgb.max_iter == 200 and hgb.early_stopping is False and hgb.class_weight == "balanced"
+    mlp = spaces["small_mlp"]["h=64-32 alpha=0.001"]
+    assert mlp.hidden_layer_sizes == (64, 32) and mlp.alpha == 0.001 and mlp.early_stopping is True
+    rbf = spaces["rbf_svm"]["C=1 gamma=0.01"]
+    assert rbf.ensemble is False and rbf.method == "sigmoid" and rbf.cv == 3
+    assert rbf.estimator.kernel == "rbf" and rbf.estimator.C == 1 and rbf.estimator.gamma == 0.01
+    assert rbf.estimator.class_weight == "balanced"
+
+
+def test_first_and_last_setting_of_each_family_fit_and_predict_proba():
+    from sklearn.base import clone
+
+    rng = np.random.default_rng(5)
+    X = rng.normal(size=(80, 4))
+    y = (X[:, 0] + rng.normal(0, 1, 80) > 0).astype(int)
+    for family, cands in sm.tuning_spaces().items():
+        for label in (list(cands)[0], list(cands)[-1]):
+            proba = clone(cands[label]).fit(X, y).predict_proba(X)
+            assert proba.shape == (80, 2) and np.isfinite(proba).all(), (family, label)
+
+
+def test_tuning_spaces_and_a_logistic_fit_emit_no_future_or_deprecation_warning():
+    import warnings
+
+    from sklearn.base import clone
+
+    rng = np.random.default_rng(6)
+    X = rng.normal(size=(80, 4))
+    y = (X[:, 0] + rng.normal(0, 1, 80) > 0).astype(int)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", FutureWarning)
+        warnings.simplefilter("error", DeprecationWarning)
+        spaces = sm.tuning_spaces()
+        l1 = clone(spaces["logistic_regression"]["l1 C=0.1"]).fit(X, y)
+        l2 = clone(spaces["logistic_regression"]["l2 C=0.1"]).fit(X, y)
+    assert l1.l1_ratio == 1.0 and l2.l1_ratio == 0.0
+
+
+def test_tuning_configs_have_rbf_svm_last_and_pass_the_grid_check(d3_data):
+    prepared, split = d3_data
+    configs = sm.tuning_configs()
+    assert [c["label"] for c in configs] == ["logistic_regression", "random_forest", "hist_gradient_boosting",
+                                             "small_mlp", "rbf_svm"]
+    assert all(c["feature_set"] == "pre_d3" and c["train_cut"] == "cut_square" for c in configs)
+    assert sum(len(c["models"]) for c in configs) == 83
+    checked = sm._check_grid(prepared, split, configs)
+    n_pre_d3 = len(sm.feature_set(prepared.columns, "pre_d3")["features"]) + 3  # the three default HR columns
+    assert [c["n_features"] for c in checked] == [n_pre_d3] * 5
+
+
+def test_tuned_estimator_returns_a_fresh_setting_and_names_only_the_key_on_error():
+    est = sm.tuned_estimator("small_mlp", "h=64-32 alpha=0.001")
+    assert est.hidden_layer_sizes == (64, 32) and est.alpha == 0.001
+    assert sm.tuned_estimator("small_mlp", "h=64-32 alpha=0.001") is not est
+    with pytest.raises(KeyError, match="unknown candidate 'nope'"):
+        sm.tuned_estimator("small_mlp", "nope")
+    with pytest.raises(KeyError, match="unknown family 'nope'"):
+        sm.tuned_estimator("nope", "x")
+
+
+def test_make_pipe_has_the_hr_step_only_when_asked_and_clones_the_model():
+    model = _lr()
+    plain = sm._make_pipe(model, ["a", "b"])
+    assert list(plain.named_steps) == ["prep", "model"] and plain.named_steps["model"] is not model
+    with_hr = sm._make_pipe(model, ["a", "b"], ["hr"], ["motion"])
+    assert list(with_hr.named_steps) == ["hr_excess", "prep", "model"]
+    assert with_hr.named_steps["hr_excess"].hr_cols == ["hr"]
+
+
+def test_confusion_of_no_rows_is_four_zero_cells():
+    assert sm._confusion(np.array([]), np.array([]), 0.5) == {"labels": ["0", "1"], "counts": [[0, 0], [0, 0]]}
+
+
+def _tuned(bal_mean, size_kb=10.0, bal_std=0.02, threshold=0.4, error=None):
+    """One run_grid model result of the shape cv_evaluate returns (invented numbers), or a failed one."""
+    if error is not None:
+        return {"error": error, "stage": "fit"}
+
+    def block(mean, std):
+        return {"mean": mean, "std": std, "per_fold": [mean] * 5}
+
+    def pooled(bal):
+        return {"f1_class1": 0.7, "balanced_accuracy": bal, "f1_macro": 0.6, "accuracy": 0.7, "pr_auc": 0.8,
+                "roc_auc": 0.75}
+
+    return {"threshold": threshold, "balanced_accuracy": block(bal_mean, bal_std), "f1_class1": block(0.7, 0.01),
+            "roc_auc": block(0.75, 0.01), "pr_auc": block(0.8, 0.01), "scheduled_only": pooled(bal_mean),
+            "realistic": pooled(bal_mean), "false_positive_rate_high_motion": 0.2,
+            "false_positive_rate_low_motion": 0.1, "size_kb": size_kb, "latency_ms_per_sample": 0.05}
+
+
+def _family(name, models, n_folds=5):
+    """One run_grid entry for a family (pick_final reads these keys)."""
+    return {"config_label": name, "feature_set": "pre_d3", "train_cut": "cut_square", "n_folds": n_folds,
+            "models": models}
+
+
+def _tuning_grid() -> list:
+    """A valid best (logistic, 0.62, std 0.02 -> se 0.0089), a smaller family within the se (small MLP, 0.615), a
+    smaller family outside it (0.58), and a family with only errors."""
+    return [_family("logistic_regression", {"l2 C=0.1": _tuned(0.60), "l2 C=1": _tuned(0.62, size_kb=50)}),
+            _family("small_mlp", {"h=32 alpha=0.001": _tuned(0.615, size_kb=5)}),
+            _family("hist_gradient_boosting", {"lr=0.1 leaves=7 leaf=20 l2=0": _tuned(0.58, size_kb=1)}),
+            _family("rbf_svm", {"C=1 gamma=0.01": _tuned(0, error="MemoryError")})]
+
+
+def test_pick_takes_the_best_candidate_per_family_and_the_best_family_overall():
+    pick = sm.pick_final(_tuning_grid())
+    assert pick["best"] == {"family": "logistic_regression", "candidate": "l2 C=1"}
+    assert pick["family_best"]["logistic_regression"]["candidate"] == "l2 C=1"
+    assert pick["family_best"]["small_mlp"]["candidate"] == "h=32 alpha=0.001"
+    assert pick["family_best"]["rbf_svm"] == {"error": "no valid candidate"}
+    assert pick["se"] == pytest.approx(0.02 / np.sqrt(5))
+
+
+def test_a_family_within_one_standard_error_of_the_best_is_chosen_when_smaller():
+    pick = sm.pick_final(_tuning_grid())
+    assert pick["family_best"]["small_mlp"]["eligible"] is True
+    assert pick["family_best"]["logistic_regression"]["eligible"] is True
+    assert pick["family_best"]["hist_gradient_boosting"]["eligible"] is False  # 0.58 is below 0.6111
+    assert pick["chosen"] == {"family": "small_mlp", "candidate": "h=32 alpha=0.001", "threshold": 0.4,
+                              "balanced_accuracy": 0.615, "size_kb": 5}
+
+
+def test_a_family_just_outside_the_standard_error_is_not_eligible_even_when_smaller():
+    grid = [_family("logistic_regression", {"l2 C=1": _tuned(0.62, size_kb=50)}),
+            _family("small_mlp", {"h=32 alpha=0.001": _tuned(0.6105, size_kb=5)})]  # the limit is 0.61106
+    pick = sm.pick_final(grid)
+    assert pick["family_best"]["small_mlp"]["eligible"] is False
+    assert pick["chosen"]["family"] == "logistic_regression"
+
+
+def test_errored_candidates_are_skipped_and_a_family_with_only_errors_is_never_chosen():
+    grid = [_family("random_forest", {"depth=none leaf=5 feat=sqrt": _tuned(0.9, size_kb=1, error="MemoryError"),
+                                      "depth=6 leaf=5 feat=sqrt": _tuned(0.6, size_kb=20)}),
+            _family("rbf_svm", {"C=1 gamma=0.01": _tuned(0, error="MemoryError")})]
+    pick = sm.pick_final(grid)
+    assert pick["family_best"]["random_forest"]["candidate"] == "depth=6 leaf=5 feat=sqrt"
+    assert pick["family_best"]["rbf_svm"] == {"error": "no valid candidate"}
+    assert pick["chosen"]["family"] == "random_forest"
+
+
+def test_no_valid_candidate_at_all_is_a_value_error():
+    with pytest.raises(ValueError, match="valid candidate"):
+        sm.pick_final([_family("rbf_svm", {"C=1 gamma=0.01": _tuned(0, error="MemoryError")})])
+    with pytest.raises(ValueError):
+        sm.pick_final([])
+
+
+def test_ties_go_to_the_first_candidate_then_to_the_higher_mean_at_equal_size():
+    same = [_family("logistic_regression", {"l2 C=0.1": _tuned(0.6), "l2 C=0.3": _tuned(0.6)})]
+    assert sm.pick_final(same)["family_best"]["logistic_regression"]["candidate"] == "l2 C=0.1"
+    equal = [_family("small_mlp", {"h=32 alpha=0.01": _tuned(0.6, size_kb=10)}),
+             _family("random_forest", {"depth=6 leaf=5 feat=sqrt": _tuned(0.6, size_kb=10)})]
+    assert sm.pick_final(equal)["chosen"]["family"] == "small_mlp"
+    higher = [_family("small_mlp", {"h=32 alpha=0.01": _tuned(0.605, size_kb=10)}),
+              _family("random_forest", {"depth=6 leaf=5 feat=sqrt": _tuned(0.61, size_kb=10)})]
+    assert sm.pick_final(higher)["chosen"]["family"] == "random_forest"
+
+
+def test_standard_error_is_zero_without_a_fold_std():
+    grid = [_family("logistic_regression", {"l2 C=1": _tuned(0.62, size_kb=50, bal_std=None)}),
+            _family("small_mlp", {"h=32 alpha=0.001": _tuned(0.619, size_kb=5)})]
+    pick = sm.pick_final(grid)
+    assert pick["se"] == 0.0
+    assert pick["chosen"]["family"] == "logistic_regression"  # 0.619 is below 0.62 with no margin
+
+
+def test_standard_error_divides_by_the_folds_that_have_a_score():
+    tuned = _tuned(0.62, bal_std=0.02)
+    tuned["balanced_accuracy"]["per_fold"] = [0.62, 0.62, 0.62, None, None]  # three folds scored
+    pick = sm.pick_final([_family("logistic_regression", {"l2 C=1": tuned})])
+    assert pick["se"] == pytest.approx(0.02 / np.sqrt(3))
+
+
+def test_standard_error_uses_the_config_folds_without_per_fold_and_is_zero_with_one_score():
+    tuned = _tuned(0.62, bal_std=0.02)
+    del tuned["balanced_accuracy"]["per_fold"]
+    pick = sm.pick_final([_family("logistic_regression", {"l2 C=1": tuned}, n_folds=4)])
+    assert pick["se"] == pytest.approx(0.02 / np.sqrt(4))
+    one = _tuned(0.62, bal_std=0.02)
+    one["balanced_accuracy"]["per_fold"] = [0.62, None, None, None, None]
+    assert sm.pick_final([_family("logistic_regression", {"l2 C=1": one})])["se"] == 0.0
+
+
+def test_the_pick_is_the_same_after_a_json_round_trip_with_a_none_std():
+    grid = [_family("logistic_regression", {"l2 C=1": _tuned(0.62, size_kb=50, bal_std=None)}),
+            _family("small_mlp", {"h=32 alpha=0.001": _tuned(0.615, size_kb=5)})]
+    assert sm.pick_final(json.loads(json.dumps(grid))) == sm.pick_final(grid)
+
+
+def test_the_pick_is_plain_json_with_a_one_sentence_rule():
+    pick = sm.pick_final(_tuning_grid())
+    json.loads(json.dumps(pick))
+    assert pick["rule"].endswith(".") and ". " not in pick["rule"]
+    assert set(pick["chosen"]) == {"family", "candidate", "threshold", "balanced_accuracy", "size_kb"}
+    assert set(pick["family_best"]["small_mlp"]) == {
+        "candidate", "balanced_accuracy", "f1_class1", "roc_auc", "threshold", "size_kb", "latency_ms",
+        "fp_high_motion", "fp_low_motion", "scheduled_balanced_accuracy", "realistic_balanced_accuracy", "eligible"}
+
+
+def test_comparison_table_has_one_row_per_family_sorted_with_one_chosen_flag():
+    grid = _tuning_grid()
+    table = sm.model_comparison_table(grid, sm.pick_final(grid))
+    assert list(table.columns) == ["family", "candidate", "balanced_accuracy", "f1_class1", "roc_auc", "threshold",
+                                   "scheduled bal. acc", "realistic bal. acc", "FP high motion", "FP low motion",
+                                   "size_kb", "latency_ms", "within noise", "chosen"]
+    assert list(table["family"]) == ["logistic_regression", "small_mlp", "hist_gradient_boosting", "rbf_svm"]
+    assert table["chosen"].sum() == 1 and table.loc[table["chosen"], "family"].item() == "small_mlp"
+    assert table.loc[0, "balanced_accuracy"] == "0.6200 ± 0.0200"
+    assert list(table["within noise"]) == [True, True, False, False]
+    assert table.loc[3, "candidate"] == "no valid candidate"
+
+
+def test_comparison_table_refuses_a_pick_made_from_other_results():
+    pick = sm.pick_final(_tuning_grid())
+    with pytest.raises(ValueError, match="does not come from these grid results"):
+        sm.model_comparison_table([_family("small_mlp", {"h=32 alpha=0.001": _tuned(0.5)})], pick)
+
+
+def test_write_model_comparison_writes_two_files_with_no_row_values(tmp_path, monkeypatch):
+    monkeypatch.setattr(sm, "REPORTS", tmp_path)
+    grid = _tuning_grid()
+    pick = sm.pick_final(grid)
+    json_path, md_path = sm.write_model_comparison(grid, pick, "cmp_test")
+    assert (json_path, md_path) == (tmp_path / "cmp_test.json", tmp_path / "cmp_test.md")
+    assert json.loads(json_path.read_text()) == json.loads(json.dumps(pick))
+    text = md_path.read_text()
+    assert pick["rule"] in text and "| family | candidate |" in text
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["cmp_test.json", "cmp_test.md"]
+    for leak in _leak_strings():
+        assert leak not in text and leak not in json_path.read_text(), leak
+
+
+def test_write_model_comparison_writes_nothing_for_a_pick_from_other_results(tmp_path, monkeypatch):
+    monkeypatch.setattr(sm, "REPORTS", tmp_path)
+    pick = sm.pick_final(_tuning_grid())
+    with pytest.raises(ValueError):
+        sm.write_model_comparison([_family("small_mlp", {"h=32 alpha=0.001": _tuned(0.5)})], pick, "cmp_bad")
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_a_failed_comparison_write_keeps_the_old_files(tmp_path, monkeypatch):
+    monkeypatch.setattr(sm, "REPORTS", tmp_path)
+    grid = _tuning_grid()
+    pick = sm.pick_final(grid)
+    json_path, md_path = sm.write_model_comparison(grid, pick, "cmp_atomic")
+    old = (json_path.read_text(), md_path.read_text())
+
+    def disk_full(src, dst):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(sm.os, "replace", disk_full)
+    with pytest.raises(OSError):
+        sm.write_model_comparison(grid, pick, "cmp_atomic")
+    assert (json_path.read_text(), md_path.read_text()) == old
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["cmp_atomic.json", "cmp_atomic.md"]
+
+
+def test_pick_works_on_real_run_grid_output(d3_data, tmp_path, monkeypatch):
+    monkeypatch.setattr(sm, "REPORTS", tmp_path)
+    prepared, split = d3_data
+    configs = [{"label": "logistic_regression", "feature_set": "pre_d3", "train_cut": "cut_square",
+                "models": {"l2 C=0.1": _lr(l1_ratio=0.0, C=0.1),
+                           "l1 C=0.1": _lr(l1_ratio=1.0, solver="saga", C=0.1)}},
+               {"label": "rbf_svm", "feature_set": "pre_d3", "train_cut": "cut_square",
+                "models": {"broken": _FailsToFit()}}]
+    results = sm.run_grid(prepared, split, configs, "grid_pick", n_jobs=1)
+    pick = sm.pick_final(results)
+    assert pick["family_best"]["rbf_svm"] == {"error": "no valid candidate"}
+    assert pick["chosen"]["family"] == "logistic_regression"
+    assert pick["chosen"]["candidate"] in {"l2 C=0.1", "l1 C=0.1"}
+    table = sm.model_comparison_table(results, pick)
+    assert len(table) == 2 and table["chosen"].sum() == 1
+    sm.write_model_comparison(results, pick, "pick_real")
+    assert (tmp_path / "pick_real.md").exists()
+
+
+def test_fit_final_never_reads_the_test_rows(step4_data):
+    prepared, _, split = step4_data
+    features = sm.feature_set(prepared.columns, "pre")["features"]
+    test_rows = prepared["group_id"].isin(split.loc[split["part"] == "test", "group_id"])
+    garbage = prepared.copy()
+    rng = np.random.default_rng(7)
+    n_test = int(test_rows.sum())
+    garbage.loc[test_rows, features] = rng.normal(0, 1e6, (n_test, len(features)))
+    garbage.loc[test_rows, "label_high"] = np.nan
+    garbage.loc[test_rows, "cut_square"] = rng.random(n_test) < 0.5
+    garbage.loc[test_rows, "cut_arousal"] = rng.random(n_test) < 0.5
+    with_garbage = sm.fit_final(garbage, split, "pre", _lr(), 0.5)
+    without = sm.fit_final(prepared.loc[~test_rows], split, "pre", _lr(), 0.5)
+    for key in ("features", "feature_set", "threshold", "hr_excess", "n_train_rows", "n_train_people",
+                "train_groups", "motion_col", "motion_p75", "motion_ceiling"):
+        assert with_garbage[key] == without[key], key
+    rest = prepared.loc[~test_rows, features]
+    np.testing.assert_array_equal(with_garbage["pipe"].predict_proba(rest), without["pipe"].predict_proba(rest))
+
+
+def test_fit_final_trains_on_the_labelled_cut_rows_of_the_fold_people(step4_data):
+    prepared, _, split = step4_data
+    fold_people = split.loc[split["part"] != "test", "group_id"]
+    in_folds = prepared["group_id"].isin(fold_people)
+    cut = prepared["cut_square"] & prepared["label_high"].notna()
+    final = sm.fit_final(prepared, split, "pre", _lr(), 0.5)
+    assert final["n_train_rows"] == int((cut & in_folds).sum())
+    assert final["n_train_people"] == int(prepared.loc[cut & in_folds, "group_id"].nunique())
+    # the people with no cut rows (STEP4_NO_CUT) are in the folds but add no training rows
+    assert final["n_train_people"] == fold_people.nunique() - len(STEP4_NO_CUT)
+    every = sm.fit_final(prepared, split, "pre", _lr(), 0.5, train_cut=None)
+    assert every["n_train_rows"] == int((prepared["label_high"].notna() & in_folds).sum())
+
+
+def test_fit_final_counts_every_fold_person_when_each_has_cut_rows(step4_data):
+    prepared, _, _ = step4_data
+    with_cut = prepared.loc[prepared["cut_square"] & prepared["label_high"].notna(), "group_id"].unique()
+    table = prepared[prepared["group_id"].isin(with_cut)]  # the people with no cut rows are left out
+    split = sm.make_split(table)
+    fold_people = split.loc[split["part"] != "test", "group_id"]
+    final = sm.fit_final(table, split, "pre", _lr(), 0.5)
+    assert final["n_train_people"] == len(fold_people) == fold_people.nunique()
+
+
+def test_fit_final_refuses_a_bad_threshold_a_bad_cut_and_a_split_that_misses_people(step4_data):
+    prepared, _, split = step4_data
+    for bad in (0.0, 1.0, -0.1, 1.5, float("nan")):
+        with pytest.raises(ValueError, match="threshold"):
+            sm.fit_final(prepared, split, "pre", _lr(), bad)
+    with pytest.raises(ValueError, match="train_cut"):
+        sm.fit_final(prepared, split, "pre", _lr(), 0.5, train_cut="cut_everything")
+    with pytest.raises(ValueError, match=r"^people missing from the split: 1$"):
+        sm.fit_final(prepared, split.iloc[1:], "pre", _lr(), 0.5)
+
+
+def test_fit_final_turns_the_hr_step_on_for_pre_d3_only(d3_data):
+    prepared, split = d3_data
+    d3 = sm.fit_final(prepared, split, "pre_d3", _lr(), 0.5)
+    plain = sm.fit_final(prepared, split, "pre", _lr(), 0.5)
+    assert d3["hr_excess"] is True and plain["hr_excess"] is False
+    assert list(d3["pipe"].named_steps)[0] == "hr_excess" and "hr_excess" not in plain["pipe"].named_steps
+    assert d3["features"] == sm.feature_set(prepared.columns, "pre_d3")["features"] and d3["feature_set"] == "pre_d3"
+
+
+def test_fit_final_motion_stats_are_over_the_training_rows(step4_data):
+    prepared, _, split = step4_data
+    fold_people = split.loc[split["part"] != "test", "group_id"]
+    train = prepared["group_id"].isin(fold_people) & prepared["cut_square"] & prepared["label_high"].notna()
+    final = sm.fit_final(prepared, split, "pre", _lr(), 0.5)
+    assert final["motion_col"] == "motion_active_frac_pre"
+    assert final["motion_p75"] == pytest.approx(prepared.loc[train, "motion_active_frac_pre"].quantile(0.75))
+    assert final["motion_ceiling"] is False
+    none = sm.fit_final(prepared, split, "pre", _lr(), 0.5, high_motion_col="no_such_column")
+    assert none["motion_col"] is None and np.isnan(none["motion_p75"]) and none["motion_ceiling"] is False
+
+
+def test_save_final_round_trips_in_a_temp_data_dir(step4_data, tmp_path):
+    prepared, _, split = step4_data
+    final = sm.fit_final(prepared, split, "pre", _lr(), 0.5)
+    data = tmp_path / "data"
+    path = data / "models" / "m.joblib"
+    saved = sm.save_final(final, path, data_dir=data)
+    assert isinstance(saved["size_kb"], float) and saved["size_kb"] > 0 and set(saved) == {"size_kb"}
+    loaded = sm.load_final(path, data_dir=data)
+    assert loaded["features"] == final["features"] and loaded["threshold"] == final["threshold"]
+    X = prepared[final["features"]]
+    np.testing.assert_array_equal(loaded["pipe"].predict_proba(X), final["pipe"].predict_proba(X))
+    assert [p.name for p in (data / "models").iterdir()] == ["m.joblib"]  # no temp file left behind
+
+
+def test_save_and_load_final_refuse_reports_paths_and_paths_outside_data(step4_data, tmp_path, monkeypatch):
+    monkeypatch.setattr(sm, "REPORTS", tmp_path / "reports")
+    prepared, _, split = step4_data
+    final = sm.fit_final(prepared, split, "pre", _lr(), 0.5)
+    data = tmp_path / "data"
+    for bad in (tmp_path / "reports" / "m.joblib", data / ".." / "reports" / "m.joblib"):
+        with pytest.raises(ValueError, match="reports"):
+            sm.save_final(final, bad, data_dir=data)
+    with pytest.raises(ValueError, match="data directory"):
+        sm.save_final(final, tmp_path / "elsewhere" / "m.joblib", data_dir=data)
+    with pytest.raises(ValueError, match="reports"):
+        sm.load_final(tmp_path / "reports" / "m.joblib", data_dir=data)
+    assert not (tmp_path / "reports").exists() and not (tmp_path / "elsewhere").exists() and not data.exists()
+
+
+def test_a_failed_model_save_keeps_the_old_file_and_refuses_a_non_final(step4_data, tmp_path, monkeypatch):
+    prepared, _, split = step4_data
+    final = sm.fit_final(prepared, split, "pre", _lr(), 0.5)
+    data = tmp_path / "data"
+    path = data / "models" / "m.joblib"
+    sm.save_final(final, path, data_dir=data)
+    old = path.read_bytes()
+
+    def disk_full(src, dst):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(sm.os, "replace", disk_full)
+    with pytest.raises(OSError):
+        sm.save_final(dict(final, threshold=0.3), path, data_dir=data)
+    assert path.read_bytes() == old
+    assert [p.name for p in (data / "models").iterdir()] == ["m.joblib"]
+    with pytest.raises(ValueError, match="fit_final"):
+        sm.save_final({"pipe": 1}, data / "models" / "other.joblib", data_dir=data)
+
+
+def test_test_evaluate_scores_the_test_part_once_and_writes_nothing(step4_data, tmp_path, monkeypatch, capsys):
+    from sklearn.metrics import balanced_accuracy_score, f1_score
+
+    monkeypatch.setattr(sm, "REPORTS", tmp_path)
+    prepared, _, split = step4_data
+    final = sm.fit_final(prepared, split, "pre", _lr(), 0.5)
+    res = sm.test_evaluate(prepared, split, final)
+    assert capsys.readouterr().out == "" and list(tmp_path.iterdir()) == []
+    json.dumps(res)
+    assert set(res) == {"n_people", "scored_rows", "main", "confusion_matrix", "scheduled_only", "realistic",
+                        "arousal_cut_scores", "false_positive_rate_high_motion", "false_positive_rate_low_motion",
+                        "n_high_motion_rows", "n_low_motion_rows", "n_motion_nan_rows", "high_motion_rule",
+                        "baseline_always_high"}
+    assert set(res["scored_rows"]) == {"main", "realistic", "arousal_cut"}
+    test_people = split.loc[split["part"] == "test", "group_id"]
+    test_rows = prepared["group_id"].isin(test_people) & prepared["label_high"].notna()
+    cut = test_rows & prepared["cut_square"]
+    assert res["n_people"] == test_people.nunique()
+    assert res["scored_rows"]["main"] == int(cut.sum()) >= sm.K
+    assert res["scored_rows"]["realistic"] == int(test_rows.sum())
+    proba = final["pipe"].predict_proba(prepared.loc[cut, final["features"]])[:, 1]
+    y = prepared.loc[cut, "label_high"].astype(int).to_numpy()
+    assert res["main"]["balanced_accuracy"] == pytest.approx(balanced_accuracy_score(y, (proba >= 0.5).astype(int)),
+                                                             abs=1e-4)
+    assert res["main"]["f1_class1"] == pytest.approx(f1_score(y, (proba >= 0.5).astype(int), zero_division=0),
+                                                     abs=1e-4)
+    assert res["baseline_always_high"]["balanced_accuracy"] == 0.5
+    class0 = int((cut & (prepared["label_high"] == 0)).sum())
+    assert res["n_high_motion_rows"] + res["n_low_motion_rows"] + res["n_motion_nan_rows"] == class0
+    assert res["high_motion_rule"] == "ge_p75"
+    table = sm.test_table(res)
+    assert table.loc["main (cut rows)", "balanced accuracy"] == res["main"]["balanced_accuracy"]
+    assert table.loc["baseline (always high)", "balanced accuracy"] == 0.5
+
+
+def test_test_evaluate_refuses_a_second_run_unless_forced(step4_data, tmp_path, monkeypatch):
+    monkeypatch.setattr(sm, "REPORTS", tmp_path)
+    prepared, _, split = step4_data
+    final = sm.fit_final(prepared, split, "pre", _lr(), 0.5)
+    first = sm.test_evaluate(prepared, split, final)
+    sm.save_report(first, "step5_test")
+    with pytest.raises(RuntimeError, match="the test set was already evaluated"):
+        sm.test_evaluate(prepared, split, final)
+    again = sm.test_evaluate(prepared, split, final, force=True)
+    assert again["scored_rows"] == first["scored_rows"]
+    assert sm.test_evaluate(prepared, split, final, report_name="step5_other")["scored_rows"] == first["scored_rows"]
+
+
+def test_test_evaluate_suppresses_every_scope_under_k_rows(step4_data, tmp_path, monkeypatch):
+    monkeypatch.setattr(sm, "REPORTS", tmp_path)
+    prepared, _, split = step4_data
+    final = sm.fit_final(prepared, split, "pre", _lr(), 0.5)
+    test_people = split.loc[split["part"] == "test", "group_id"]
+    person = prepared.loc[prepared["group_id"].isin(test_people) & prepared["cut_square"], "group_id"].iloc[0]
+    rows = prepared.loc[prepared["group_id"] == person].iloc[:6]
+    assert 0 < int((rows["cut_square"] & rows["label_high"].notna()).sum()) < sm.K
+    res = sm.test_evaluate(rows, split, final)
+    assert res["scored_rows"]["main"] == "suppressed" and res["n_people"] == "suppressed"
+    assert all(value == SUPPRESSED for value in res["main"].values())
+    assert all(c in (0, "suppressed") for row in res["confusion_matrix"]["counts"] for c in row)
+    assert sm.test_table(res).loc["main (cut rows)", "balanced accuracy"] == "<10"
+
+
+class _NanPipe:
+    """Stands in for a fitted pipe whose predict_proba gives NaN: test_evaluate must refuse it."""
+
+    def predict_proba(self, X):
+        return np.full((len(X), 2), np.nan)
+
+
+def _labelled_test_rows(prepared: pd.DataFrame, split: pd.DataFrame) -> pd.Series:
+    return prepared["group_id"].isin(split.loc[split["part"] == "test", "group_id"]) & prepared["label_high"].notna()
+
+
+def test_fit_final_keeps_the_training_person_ids_and_final_summary_leaves_them_out(step4_data):
+    prepared, _, split = step4_data
+    fold_people = split.loc[split["part"] != "test", "group_id"]
+    cut = prepared["cut_square"] & prepared["label_high"].notna() & prepared["group_id"].isin(fold_people)
+    final = sm.fit_final(prepared, split, "pre", _lr(), 0.5)
+    assert final["train_groups"] == sorted(int(g) for g in prepared.loc[cut, "group_id"].unique())
+    assert all(type(g) is int for g in final["train_groups"])
+    sm._check_final(final)
+    without = {k: v for k, v in final.items() if k != "train_groups"}
+    with pytest.raises(ValueError, match="fit_final"):
+        sm._check_final(without)
+    summary = sm.final_summary(final, sm.pick_final(_tuning_grid()))
+    assert "train_groups" not in summary and "train_groups" not in json.dumps(summary)
+
+
+@pytest.mark.parametrize("small_class", [0, 1], ids=["five negatives", "five positives"])
+def test_test_evaluate_hides_the_always_high_f1_and_the_main_block_when_a_class_is_small(
+        step4_data, tmp_path, monkeypatch, small_class):
+    monkeypatch.setattr(sm, "REPORTS", tmp_path)
+    prepared, _, split = step4_data
+    final = sm.fit_final(prepared, split, "pre", _lr(), 0.5)
+    base = sm.test_evaluate(prepared, split, final)
+    assert isinstance(base["baseline_always_high"]["f1_class1"], float)  # both classes big: shown
+    main_test = _labelled_test_rows(prepared, split) & prepared["cut_square"]
+    relabelled = prepared.copy()
+    rows = relabelled.index[main_test]
+    relabelled.loc[rows, "label_high"] = float(1 - small_class)
+    relabelled.loc[rows[:5], "label_high"] = float(small_class)  # five rows of one class: under K
+    res = sm.test_evaluate(relabelled, split, final)
+    assert res["baseline_always_high"] == {"balanced_accuracy": 0.5, "f1_class1": SUPPRESSED}
+    assert res["main"] == {name: SUPPRESSED for name in STEP4_METRICS}  # a cell under K hides the block
+
+
+def test_test_evaluate_refuses_a_model_trained_on_a_test_person(step4_data, tmp_path, monkeypatch):
+    monkeypatch.setattr(sm, "REPORTS", tmp_path)
+    prepared, _, split = step4_data
+    final = sm.fit_final(prepared, split, "pre", _lr(), 0.5)
+    test_person = int(split.loc[split["part"] == "test", "group_id"].iloc[0])
+    leaked = dict(final, train_groups=sorted([*final["train_groups"], test_person]))
+    with pytest.raises(ValueError, match=r"^test people overlap the model's training people: 1$"):
+        sm.test_evaluate(prepared, split, leaked)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_test_evaluate_checks_come_before_the_already_evaluated_refusal(step4_data, tmp_path, monkeypatch):
+    monkeypatch.setattr(sm, "REPORTS", tmp_path)
+    prepared, _, split = step4_data
+    final = sm.fit_final(prepared, split, "pre", _lr(), 0.5)
+    sm.save_report({}, "step5_test")
+    leaked = dict(final, train_groups=[int(split.loc[split["part"] == "test", "group_id"].iloc[0])])
+    with pytest.raises(ValueError, match="overlap"):
+        sm.test_evaluate(prepared, split, leaked)
+    with pytest.raises(RuntimeError, match="already evaluated"):
+        sm.test_evaluate(prepared, split, final)
+
+
+def test_test_evaluate_refuses_a_test_part_with_no_labelled_rows_and_a_non_final(step4_data, tmp_path, monkeypatch):
+    monkeypatch.setattr(sm, "REPORTS", tmp_path)
+    prepared, _, split = step4_data
+    final = sm.fit_final(prepared, split, "pre", _lr(), 0.5)
+    unlabelled = prepared.copy()
+    unlabelled.loc[unlabelled["group_id"].isin(split.loc[split["part"] == "test", "group_id"]), "label_high"] = np.nan
+    with pytest.raises(ValueError, match="^no labelled test rows$"):
+        sm.test_evaluate(unlabelled, split, final)
+    with pytest.raises(ValueError, match="fit_final"):
+        sm.test_evaluate(prepared, split, {"pipe": 1})
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_test_evaluate_refuses_non_finite_probabilities_by_count(step4_data, tmp_path, monkeypatch):
+    monkeypatch.setattr(sm, "REPORTS", tmp_path)
+    prepared, _, split = step4_data
+    final = sm.fit_final(prepared, split, "pre", _lr(), 0.5)
+    n_test = int(_labelled_test_rows(prepared, split).sum())
+    with pytest.raises(ValueError, match=rf"^the model gave non-finite probabilities: {n_test} rows$"):
+        sm.test_evaluate(prepared, split, dict(final, pipe=_NanPipe()))
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_final_summary_names_counts_and_carries_no_motion_value(step4_data, d3_data):
+    prepared, _, split = step4_data
+    pick = sm.pick_final(_tuning_grid())
+    final = sm.fit_final(prepared, split, "pre", _lr(), 0.5)
+    summary = sm.final_summary(final, pick)
+    assert set(summary) == {"family", "candidate", "feature_set", "n_features", "hr_excess", "threshold",
+                            "n_train_rows", "n_train_people", "size_kb"}
+    assert summary["family"] == "small_mlp" and summary["candidate"] == "h=32 alpha=0.001"
+    assert summary["n_features"] == len(final["features"]) and summary["hr_excess"] is False
+    assert summary["n_train_rows"] == final["n_train_rows"] and summary["size_kb"] > 0
+    assert "motion" not in json.dumps(summary)
+    json.dumps(summary)
+    prepared3, split3 = d3_data
+    final3 = sm.fit_final(prepared3, split3, "pre_d3", _lr(), 0.5)
+    assert sm.final_summary(final3, pick)["n_features"] == len(final3["features"]) + 3
+    assert sm.final_summary(final3, pick)["hr_excess"] is True
+
+
+def test_export_model_bundle_drops_train_groups_and_writes_card(tmp_path, monkeypatch):
+    import io
+    import zipfile
+
+    import joblib
+    import sklearn
+    from sklearn.linear_model import LogisticRegression
+
+    monkeypatch.setattr(sm, "REPORTS", tmp_path / "reports")
+    data = tmp_path / "data" / "models"
+    data.mkdir(parents=True)
+    (tmp_path / "reports").mkdir()
+    rng = np.random.default_rng(0)
+    X = pd.DataFrame(rng.normal(size=(60, 3)), columns=["a", "b", "c"])
+    y = (X["a"] > 0).astype(int).to_numpy()
+    final = {"pipe": LogisticRegression(max_iter=200).fit(X, y), "features": ["a", "b", "c"], "feature_set": "pre",
+             "threshold": 0.52, "hr_excess": False, "n_train_rows": 60, "n_train_people": 12,
+             "train_groups": list(range(1000, 1012)), "motion_col": None, "motion_p75": 0.4321,
+             "motion_ceiling": False}
+    model = data / "step4_final.joblib"
+    joblib.dump(final, model)
+    report = tmp_path / "reports" / "results_report.md"
+    report.write_text("# Report\n\nsynthetic\n")
+    out = tmp_path / "Downloads" / "bundle.zip"
+
+    line = sm.export_model_bundle(model, report, out, data_dir=data)
+
+    with zipfile.ZipFile(out) as zf:
+        assert sorted(zf.namelist()) == ["MODEL_CARD.md", "model/step4_final.joblib", "results_report.md"]
+        bundle = joblib.load(io.BytesIO(zf.read("model/step4_final.joblib")))
+        card = zf.read("MODEL_CARD.md").decode()
+        assert zf.read("results_report.md") == report.read_bytes()
+    assert set(bundle) == set(sm.EXPORT_KEYS)
+    assert not any("group" in k for k in bundle) and "motion_p75" not in bundle
+    assert bundle["threshold"] == 0.52 and bundle["features"] == ["a", "b", "c"]
+    assert type(bundle["pipe"]) is LogisticRegression
+    assert str(out) in line and "train_groups" not in line
+    assert "joblib.load" in card and "threshold 0.52" in card and "train_groups" in card
+    assert f"scikit-learn {sklearn.__version__}" in card and f"numpy {np.__version__}" in card
+    assert f"joblib {joblib.__version__}" in card and "1000" not in card and "1011" not in card
+    assert list(out.parent.glob(".*.tmp")) == []
+    with pytest.raises(ValueError, match="never written under data/ or reports/"):
+        sm.export_model_bundle(model, report, data / "bundle.zip", data_dir=data)

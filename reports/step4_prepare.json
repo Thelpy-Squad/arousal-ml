@@ -1,0 +1,16 @@
+{
+  "rows_in": 17418,
+  "dropped_label_nan": 4505,
+  "dropped_coverage": 435,
+  "dropped_coverage_by_sensor": {
+    "ACC": 344,
+    "GYR": 338,
+    "GRAV": 314,
+    "HRM": 365,
+    "HRM_RAW": 353,
+    "PRESSURE": 296,
+    "LIGHT": 288
+  },
+  "rows_out": 12478,
+  "n_groups": 151
+}

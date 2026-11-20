@@ -21,6 +21,7 @@ Blocked:
     it imports mentions the above, calls a data reader outside src/ and tests/,
     or cannot be read (missing, unreadable, over 1 MB)
 """
+import hashlib
 import json
 import os
 import re
@@ -79,6 +80,11 @@ EXPANSION = re.compile(r"[$`*?\[]")
 BASH_DIR = re.compile(r"(^|[\s'\"=/(])(data|notebooks)(/|\s|$|['\";)])")
 SCRIPT_DIR = re.compile(r"(^|[\s'\"=/(])(data|notebooks)/")
 GLOB_DIR = re.compile(r"(^|/)(data|notebooks)(/|$)")
+# The notebook runner (src/nb_tool.py) is the one script Bash may run past the checks below: this
+# exact command (python -I: no script directory on sys.path) from the project root, while the file
+# still has the hash Maciej pinned here.
+NB_TOOL_CMD = re.compile(r"uv run python -I src/nb_tool\.py (sync|run --tags [a-z0-9_-]+(,[a-z0-9_-]+)*( --timeout [0-9]+)?)")
+NB_TOOL_SHA256 = "2aba4cc9b803b1ac89e3ecb58456451982adaa94d0417315a24f12d3915723fa"  # sha256sum src/nb_tool.py; Maciej re-pins after every change to that file
 
 
 def block(reason: str) -> None:
@@ -569,7 +575,19 @@ def cd_target(argv, current: str):
     return full, None
 
 
+def nb_tool_pinned() -> bool:
+    try:
+        with open(os.path.join(PROJECT, "src", "nb_tool.py"), "rb") as fh:
+            return hashlib.sha256(fh.read()).hexdigest() == NB_TOOL_SHA256
+    except OSError:
+        return False
+
+
 def bash_problem(cmd: str, cwd: str):
+    if NB_TOOL_CMD.fullmatch(cmd.strip()) and os.path.realpath(cwd) == PROJECT:
+        if nb_tool_pinned():
+            return None
+        return "src/nb_tool.py changed since Maciej pinned it; ask him to re-pin NB_TOOL_SHA256"
     marker = find_marker(cmd)
     if marker:
         return f"Bash command contains external data root marker '{marker}'"

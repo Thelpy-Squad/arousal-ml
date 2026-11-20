@@ -1,0 +1,66 @@
+{
+  "n_people": 21,
+  "scored_rows": {
+    "main": 1599,
+    "realistic": 1703,
+    "arousal_cut": 1345
+  },
+  "main": {
+    "f1_class1": 0.653,
+    "balanced_accuracy": 0.6047,
+    "f1_macro": 0.5561,
+    "accuracy": 0.5772,
+    "pr_auc": 0.8144,
+    "roc_auc": 0.6297
+  },
+  "confusion_matrix": {
+    "labels": [
+      "0",
+      "1"
+    ],
+    "counts": [
+      [
+        287,
+        145
+      ],
+      [
+        531,
+        636
+      ]
+    ]
+  },
+  "scheduled_only": {
+    "f1_class1": 0.5826,
+    "balanced_accuracy": 0.5912,
+    "f1_macro": 0.5296,
+    "accuracy": 0.5356,
+    "pr_auc": 0.7978,
+    "roc_auc": 0.6165
+  },
+  "realistic": {
+    "f1_class1": 0.6488,
+    "balanced_accuracy": 0.6016,
+    "f1_macro": 0.557,
+    "accuracy": 0.576,
+    "pr_auc": 0.8059,
+    "roc_auc": 0.6269
+  },
+  "arousal_cut_scores": {
+    "f1_class1": 0.6734,
+    "balanced_accuracy": 0.6174,
+    "f1_macro": 0.5633,
+    "accuracy": 0.5911,
+    "pr_auc": 0.8354,
+    "roc_auc": 0.6458
+  },
+  "false_positive_rate_high_motion": 0.6706,
+  "false_positive_rate_low_motion": 0.2536,
+  "n_high_motion_rows": 85,
+  "n_low_motion_rows": 347,
+  "n_motion_nan_rows": 0,
+  "high_motion_rule": "ge_p75",
+  "baseline_always_high": {
+    "balanced_accuracy": 0.5,
+    "f1_class1": 0.8438
+  }
+}

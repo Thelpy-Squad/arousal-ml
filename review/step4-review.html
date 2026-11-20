@@ -1,0 +1,1185 @@
+<title>UniML Split Review</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+:root {
+  --bg: #f3f5f4;
+  --surface: #ffffff;
+  --fg: #1b2326;
+  --fg-2: #3c4a4f;
+  --fg-3: #5a676c;
+  --rule: #d4dbdc;
+  --rule-strong: #95a2a6;
+  --accent: #1f6676;
+  --accent-strong: #134a57;
+  --accent-tint: #dbeaee;
+  --on-accent: #ffffff;
+  --rec: #2c6b48;
+  --rec-tint: #dcefe3;
+  --warn: #7f4300;
+  --warn-tint: #f8ecd4;
+  --warn-line: #b8701a;
+  --bar-neutral: #c3ccce;
+  --hidden: #e6eaea;
+  --hatch: #7d8b8f;
+  --cat-motion: #1f6676;
+  --cat-hr: #b07a18;
+  --cat-ppg: #5d6fa3;
+  --cat-other: #8a969a;
+  --cls-high: #1f6676;
+  --cls-low: #c3ccce;
+  --src-sched: #1f6676;
+  --src-ml: #b07a18;
+  --src-self: #8a969a;
+  --part-train: #9ccbd4;
+  --part-val: #d9a441;
+  --part-test: #33404a;
+  --fold-1: #a9d6df;
+  --fold-2: #7fbac7;
+  --fold-3: #5a9fae;
+  --fold-4: #3a8192;
+  --fold-5: #1d5c6b;
+  --focus: #134a57;
+  --font-head: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, "DejaVu Serif", serif;
+  --font-body: "Gill Sans", "Gill Sans MT", Seravek, "Trebuchet MS", system-ui, "Noto Sans", "DejaVu Sans", sans-serif;
+  --font-num: "IBM Plex Mono", "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #101517;
+    --surface: #172023;
+    --fg: #e5ebec;
+    --fg-2: #b9c4c7;
+    --fg-3: #9aa8ad;
+    --rule: #2b373b;
+    --rule-strong: #63747a;
+    --accent: #86c9d6;
+    --accent-strong: #b5e3ec;
+    --accent-tint: #1d3c44;
+    --on-accent: #0e1517;
+    --rec: #84d1a6;
+    --rec-tint: #1c3a2a;
+    --warn: #f2c174;
+    --warn-tint: #3a2d16;
+    --warn-line: #e3a444;
+    --bar-neutral: #48565c;
+    --hidden: #1d282c;
+    --hatch: #7f8f94;
+    --cat-motion: #86c9d6;
+    --cat-hr: #e2b45c;
+    --cat-ppg: #9fb2e6;
+    --cat-other: #7f8c91;
+    --cls-high: #86c9d6;
+    --cls-low: #48565c;
+    --src-sched: #86c9d6;
+    --src-ml: #e2b45c;
+    --src-self: #7f8c91;
+    --part-train: #4f8f9c;
+    --part-val: #e0b050;
+    --part-test: #e4eaeb;
+    --fold-1: #2c4d55;
+    --fold-2: #3d6a74;
+    --fold-3: #53868f;
+    --fold-4: #74a6ae;
+    --fold-5: #9fd0d8;
+    --focus: #b5e3ec;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #101517;
+  --surface: #172023;
+  --fg: #e5ebec;
+  --fg-2: #b9c4c7;
+  --fg-3: #9aa8ad;
+  --rule: #2b373b;
+  --rule-strong: #63747a;
+  --accent: #86c9d6;
+  --accent-strong: #b5e3ec;
+  --accent-tint: #1d3c44;
+  --on-accent: #0e1517;
+  --rec: #84d1a6;
+  --rec-tint: #1c3a2a;
+  --warn: #f2c174;
+  --warn-tint: #3a2d16;
+  --warn-line: #e3a444;
+  --bar-neutral: #48565c;
+  --hidden: #1d282c;
+  --hatch: #7f8f94;
+  --cat-motion: #86c9d6;
+  --cat-hr: #e2b45c;
+  --cat-ppg: #9fb2e6;
+  --cat-other: #7f8c91;
+  --cls-high: #86c9d6;
+  --cls-low: #48565c;
+  --src-sched: #86c9d6;
+  --src-ml: #e2b45c;
+  --src-self: #7f8c91;
+  --part-train: #4f8f9c;
+  --part-val: #e0b050;
+  --part-test: #e4eaeb;
+  --fold-1: #2c4d55;
+  --fold-2: #3d6a74;
+  --fold-3: #53868f;
+  --fold-4: #74a6ae;
+  --fold-5: #9fd0d8;
+  --focus: #b5e3ec;
+  color-scheme: dark;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-body);
+  font-size: 17px;
+  line-height: 1.55;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.wrap {
+  max-width: 900px;
+  margin: 0 auto;
+  padding-block: 32px 72px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+h1, h2, h3 { font-family: var(--font-head); font-weight: 600; line-height: 1.2; color: var(--fg); }
+h1 { font-size: clamp(2rem, 1.4rem + 2.6vw, 2.9rem); margin: 0.2em 0 0.3em; }
+h2 { font-size: 1.75rem; margin: 0 0 0.6em; }
+h3 { font-size: 1.22rem; margin: 1.4em 0 0.4em; }
+p, li { max-width: 68ch; }
+p { margin: 0.6em 0; }
+section, footer.sources { margin-top: 56px; padding-top: 28px; border-top: 1px solid var(--rule); }
+.lede { font-size: 1.15rem; color: var(--fg-2); }
+.meta { font-size: 0.92rem; color: var(--fg-3); }
+code { font-family: var(--font-num); font-size: 0.88em; background: var(--accent-tint); padding: 0.04em 0.3em; border-radius: 3px; overflow-wrap: anywhere; }
+.num { font-family: var(--font-num); }
+.chip {
+  display: inline-block; font-size: 0.78rem; font-weight: 600; line-height: 1;
+  padding: 0.35em 0.6em; border-radius: 3px; white-space: nowrap; vertical-align: middle;
+}
+.chip-done, .chip-rec { color: var(--rec); background: var(--rec-tint); }
+.chip-warn { color: var(--warn); background: var(--warn-tint); }
+.chip-todo { color: var(--fg-2); background: var(--hidden); }
+.steps { list-style: none; margin: 16px 0; padding: 0; }
+.steps li {
+  display: grid; grid-template-columns: minmax(84px, auto) 1fr; gap: 6px 14px;
+  padding: 12px 0; border-top: 1px solid var(--rule);
+}
+.steps .sname { font-family: var(--font-num); font-size: 0.92rem; font-weight: 500; }
+.steps .stext { grid-column: 2; }
+.steps .chip { grid-column: 2; justify-self: start; }
+.kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 22px 0 8px; }
+@media (min-width: 640px) { .kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.kpi { border-top: 2px solid var(--accent); padding-top: 8px; }
+.kpi .v { font-family: var(--font-num); font-size: clamp(1.5rem, 1.1rem + 1.8vw, 2.1rem); font-weight: 500; color: var(--fg); line-height: 1.2; }
+.kpi .k { font-size: 0.92rem; color: var(--fg-2); }
+figure { margin: 26px 0 8px; }
+.chart-title { font-weight: 600; margin: 0 0 6px; font-size: 1rem; }
+.chart-box { overflow-x: auto; padding-bottom: 2px; }
+.chart-box svg { display: block; width: 100%; height: auto; max-width: 560px; }
+.chart-note, figcaption, .src-note { font-size: 0.93rem; color: var(--fg-2); max-width: 68ch; margin: 8px 0 0; }
+.src-note { color: var(--fg-3); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; list-style: none; padding: 0; margin: 10px 0 0; font-size: 0.92rem; color: var(--fg-2); }
+.legend li { display: flex; align-items: center; gap: 7px; max-width: none; }
+.sw { display: inline-block; width: 12px; height: 12px; border-radius: 2px; flex: none; }
+.ramp-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 0.92rem; color: var(--fg-2); margin: 8px 0 0; }
+.ramp { display: inline-block; width: 26px; height: 14px; border-radius: 2px; }
+.r1 { background: color-mix(in srgb, var(--accent) 6%, var(--surface)); }
+.r2 { background: color-mix(in srgb, var(--accent) 36%, var(--surface)); }
+.r3 { background: color-mix(in srgb, var(--accent) 53%, var(--surface)); }
+.r4 { background: color-mix(in srgb, var(--accent) 72%, var(--surface)); }
+.r5 { background: color-mix(in srgb, var(--accent) 100%, var(--surface)); }
+.sw-hidden { display: inline-block; width: 26px; height: 14px; border-radius: 2px; background: repeating-linear-gradient(45deg, var(--hidden) 0 4px, var(--hatch) 4px 5px); margin-left: 10px; }
+.two-charts { display: grid; gap: 22px; }
+@media (min-width: 760px) { .two-charts { grid-template-columns: 1fr 1fr; } }
+.chart-sub { font-size: 0.95rem; font-weight: 600; color: var(--fg-2); margin: 0 0 4px; }
+.facts { padding-left: 1.1em; }
+.facts li { margin: 0.45em 0; }
+.note-box { border: 1px dashed var(--rule-strong); padding: 12px 14px; margin: 20px 0; color: var(--fg-2); font-size: 0.97rem; max-width: 68ch; }
+.callout { background: var(--warn-tint); border-top: 3px solid var(--warn-line); padding: 14px 16px 12px; margin: 22px 0; max-width: 68ch; }
+.callout h3 { margin-top: 0; color: var(--warn); }
+.panel { border-top: 2px solid var(--accent); padding-top: 12px; min-width: 0; }
+.split-opts { display: grid; gap: 28px; margin-top: 12px; }
+@media (min-width: 760px) { .split-opts { grid-template-columns: 1fr 1fr; gap: 32px; } }
+.split-opts .panel p, .split-opts .panel li { font-size: 0.96rem; }
+.checks ul { padding-left: 1.1em; }
+.checks li { margin: 0.4em 0; }
+.decision {
+  border: 1px solid var(--rule); border-radius: 6px; background: var(--surface);
+  padding: 16px 18px 18px; margin: 22px 0; min-width: 0;
+}
+.decision legend { font-family: var(--font-head); font-size: 1.28rem; font-weight: 600; padding: 0 6px; color: var(--fg); }
+.dnum { font-family: var(--font-num); font-size: 0.9rem; color: var(--accent); margin-right: 4px; }
+.dq { font-weight: 600; margin: 0.2em 0 0.7em; }
+.opts { display: grid; gap: 8px; }
+.opt {
+  display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start;
+  padding: 10px 12px; border: 1px solid var(--rule); border-radius: 4px; cursor: pointer;
+}
+.opt:has(input:checked) { border-color: var(--accent); background: var(--accent-tint); }
+.opt input { margin: 0.3em 0 0; width: 18px; height: 18px; accent-color: var(--accent); }
+.opt-label { font-weight: 500; }
+.opt-cons { display: block; color: var(--fg-2); font-size: 0.95rem; margin-top: 2px; }
+.why { font-size: 0.97rem; color: var(--fg-2); margin: 12px 0 10px; }
+.note label, .field-label { display: block; font-size: 0.9rem; color: var(--fg-2); margin-bottom: 4px; }
+textarea {
+  display: block; width: 100%; font: inherit; font-size: 0.95rem; color: var(--fg);
+  background: var(--bg); border: 1px solid var(--rule-strong); border-radius: 4px;
+  padding: 8px 10px; min-height: 58px; resize: vertical;
+}
+#handoff { font-family: var(--font-num); font-size: 0.84rem; line-height: 1.5; min-height: 320px; background: var(--surface); white-space: pre-wrap; }
+.plan-line { margin-top: 18px; font-size: 0.97rem; color: var(--fg-2); }
+.checklist { list-style: none; padding: 0; margin: 12px 0; }
+.checklist li { display: grid; grid-template-columns: 26px 1fr; gap: 10px; padding: 8px 0; border-top: 1px solid var(--rule); }
+.checklist input { width: 18px; height: 18px; margin: 0.25em 0 0; accent-color: var(--accent); }
+.checklist label { cursor: pointer; }
+.btn-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 12px; }
+.btn {
+  font: inherit; font-weight: 600; font-size: 1rem; color: var(--on-accent);
+  background: var(--accent); border: 0; border-radius: 4px; padding: 10px 18px; cursor: pointer;
+}
+.btn:hover { background: var(--accent-strong); }
+#copy-status { font-size: 0.95rem; color: var(--fg-2); }
+button:focus-visible, input:focus-visible, textarea:focus-visible, label:focus-visible, :focus-visible {
+  outline: 3px solid var(--focus); outline-offset: 2px;
+}
+.sources p { font-size: 0.95rem; color: var(--fg-2); }
+/* chart parts */
+svg text { font-family: var(--font-body); font-size: 13px; fill: var(--fg); }
+.tick { font-size: 12px; fill: var(--fg-3); }
+.axis-title { font-size: 12px; fill: var(--fg-2); }
+.sub { font-size: 12.5px; fill: var(--fg-2); }
+.feat { font-family: var(--font-num); font-size: 11px; fill: var(--fg-2); }
+.val { font-family: var(--font-num); font-size: 12px; fill: var(--fg); }
+.lbl { font-size: 12px; font-weight: 600; fill: var(--fg); }
+.step-t { font-size: 14px; font-weight: 600; fill: var(--fg); }
+.step-d { font-size: 13px; fill: var(--fg-2); }
+.step-num { font-size: 13px; font-weight: 600; fill: var(--on-accent); }
+.axis { stroke: var(--rule-strong); stroke-width: 1; fill: none; }
+.grid { stroke: var(--rule); stroke-width: 1; fill: none; }
+.bar { fill: var(--bar-neutral); }
+.bar-hi { fill: var(--accent); }
+.cell { stroke: var(--surface); stroke-width: 1; }
+.cell-hidden { stroke: var(--surface); stroke-width: 1; }
+.cut { fill: none; stroke: var(--fg); stroke-width: 2.2; stroke-dasharray: 6 3; }
+.classline { fill: none; stroke: var(--fg); stroke-width: 1.6; }
+.coin { fill: none; stroke: var(--fg-2); stroke-width: 1.2; stroke-dasharray: 4 3; }
+.vline { fill: none; stroke: var(--fg); stroke-width: 1.4; }
+.vline-dash { fill: none; stroke: var(--fg-3); stroke-width: 1.2; stroke-dasharray: 5 4; }
+.vline-warn { fill: none; stroke: var(--warn-line); stroke-width: 1.6; stroke-dasharray: 2 3; }
+.tick-warn { fill: var(--warn); font-weight: 600; }
+.label-bg { fill: var(--surface); }
+.lead { fill: none; stroke: var(--fg-2); stroke-width: 1; }
+.removed { stroke: var(--hatch); stroke-width: 1; }
+.step-box { fill: var(--surface); stroke: var(--rule-strong); stroke-width: 1; }
+.step-num-bg { fill: var(--accent); }
+.arrow { fill: var(--rule-strong); }
+.pat-bg { fill: var(--surface); }
+.pat-hidden { fill: var(--hidden); }
+.pat-line { stroke: var(--hatch); stroke-width: 2; }
+.pat-line-thin { stroke: var(--hatch); stroke-width: 1.2; }
+.cat-motion { fill: var(--cat-motion); background: var(--cat-motion); }
+.cat-hr { fill: var(--cat-hr); background: var(--cat-hr); }
+.cat-ppg { fill: var(--cat-ppg); background: var(--cat-ppg); }
+.cat-other { fill: var(--cat-other); background: var(--cat-other); }
+.cls-high { fill: var(--cls-high); background: var(--cls-high); }
+.cls-low { fill: var(--cls-low); background: var(--cls-low); }
+.src-sched { fill: var(--src-sched); background: var(--src-sched); }
+.src-ml { fill: var(--src-ml); background: var(--src-ml); }
+.src-self { fill: var(--src-self); background: var(--src-self); }
+.part-train { fill: var(--part-train); background: var(--part-train); }
+.part-val { fill: var(--part-val); background: var(--part-val); }
+.part-test { fill: var(--part-test); background: var(--part-test); }
+.fold-1 { fill: var(--fold-1); background: var(--fold-1); }
+.fold-2 { fill: var(--fold-2); background: var(--fold-2); }
+.fold-3 { fill: var(--fold-3); background: var(--fold-3); }
+.fold-4 { fill: var(--fold-4); background: var(--fold-4); }
+.fold-5 { fill: var(--fold-5); background: var(--fold-5); }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+}
+</style>
+<svg width="0" height="0" style="position: absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <pattern id="hatch-removed" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="8" height="8" class="pat-bg"></rect>
+      <line x1="0" y1="0" x2="0" y2="8" class="pat-line"></line>
+    </pattern>
+    <pattern id="hatch-hidden" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="6" height="6" class="pat-hidden"></rect>
+      <line x1="0" y1="0" x2="0" y2="6" class="pat-line-thin"></line>
+    </pattern>
+  </defs>
+</svg>
+<div class="wrap">
+
+<header>
+  <h1>UniML Split Review</h1>
+  <p class="lede">Arousal from smartwatch data. Where Step 3 left us, and the decisions to take before Step 4 (split, baseline, model comparison).</p>
+  <p class="meta">Built 14.11 from the aggregate reports only (reports/label_report.json, reports/feature_quality.json). No data row was read.</p>
+  <p><strong>How to use this page.</strong> Read top to bottom (about 30 minutes). Each decision has a recommended option already selected. Change what you disagree with, add a note, then press Copy decisions at the bottom and paste the text to the project agent.</p>
+</header>
+
+<section id="s1" aria-labelledby="h-s1">
+  <h2 id="h-s1">1. Where the project stands</h2>
+  <ol class="steps">
+    <li><span class="sname">Step 0–1</span><span class="stext">Privacy-safe scaffold, guards, event structure report.</span><span class="chip chip-done">done</span></li>
+    <li><span class="sname">Step 2</span><span class="stext">Label report and label decisions. Committed to master 06.11.</span><span class="chip chip-done">done</span></li>
+    <li><span class="sname">Step 3</span><span class="stext">One feature row per event, feature quality report. Done, but the commit <code>61a205a Step 3: feature report</code> exists only on the local branch <code>format-notebook</code>. GitHub <code>master</code> is still at <code>5c1a500</code>.</span><span class="chip chip-warn">done, local only</span></li>
+    <li><span class="sname">Step 4</span><span class="stext">Person-grouped split, baseline, model comparison.</span><span class="chip chip-todo">not started</span></li>
+    <li><span class="sname">Step 5</span><span class="stext">Final test, once.</span><span class="chip chip-todo">not started</span></li>
+  </ol>
+  <div class="kpis">
+    <div class="kpi"><div class="v" data-t="nRows"></div><div class="k">usable events</div></div>
+    <div class="kpi"><div class="v" data-t="nGroupId"></div><div class="k">people (split groups)</div></div>
+    <div class="kpi"><div class="v" data-t="nFeatures"></div><div class="k">feature columns</div></div>
+    <div class="kpi"><div class="v" data-t="nRowsAfterCut"></div><div class="k">rows for training after the cut</div></div>
+  </div>
+</section>
+
+<section id="s2" aria-labelledby="h-s2">
+  <h2 id="h-s2">2. What the labels look like</h2>
+  <p>Each event is one self-report on two sliders, arousal and valence, both 0 to 100 with 50 in the middle. The sensor window is 5 minutes around the moment the person reported.</p>
+
+  <figure>
+    <p class="chart-title">2a. Arousal answers, events per bin</p>
+    <div class="chart-box" id="chart-hist"></div>
+    <p class="chart-note">The highlighted bar covers 49.95 to 54.5, so it also holds the answers 51 to 54. The first bar is everything under 9. The last is everything from 95.45 up, and the scale ends at 100.</p>
+    <figcaption>Most likely the slider's default left untouched. An answer of exactly 50 belongs to neither class, so it is dropped.</figcaption>
+  </figure>
+
+  <figure>
+    <p class="chart-title">2b. Valence against arousal, events per cell</p>
+    <div class="chart-box" id="chart-heat"></div>
+    <div class="ramp-legend" aria-label="Colour key">
+      <span>few</span><span class="ramp r1"></span><span class="ramp r2"></span><span class="ramp r3"></span><span class="ramp r4"></span><span class="ramp r5"></span><span>many (<span data-t="maxCell"></span> events, square-root scale)</span>
+      <span class="sw-hidden"></span><span>hidden (fewer than 10 events or fewer than 10 people)</span>
+    </div>
+    <p class="chart-note">Each cell shows the count from the report. The outer cells also hold the few answers beyond the edge values. The outlined square is drawn at exact values 40 and 60, so it cuts through some cells.</p>
+    <figcaption>Above the line is class 1 (high arousal), below is class 0. The outlined middle is dropped from training because those answers are too close to neutral to be a clear label.</figcaption>
+  </figure>
+
+  <ul class="facts">
+    <li>People rate themselves on the positive side: mean arousal <span class="num" data-t="arousalMean"></span>, mean valence <span class="num" data-t="valenceMean"></span>.</li>
+    <li>Only about <span class="num" data-t="betweenPct"></span> of the variation in arousal is between people; the rest is within the same person. So each person's own baseline matters more than who the person is.</li>
+    <li>Arousal and valence are only weakly related (Spearman <span class="num" data-t="spearmanAV"></span>).</li>
+  </ul>
+</section>
+
+<section id="s3" aria-labelledby="h-s3">
+  <h2 id="h-s3">3. From <span data-t="nRows"></span> events to the training set</h2>
+  <p>Each step is drawn to one scale. The hatched part is what the step removes.</p>
+
+  <figure>
+    <p class="chart-title">The funnel</p>
+    <div class="chart-box" id="chart-funnel"></div>
+  </figure>
+
+  <figure>
+    <p class="chart-title">Training pool by class</p>
+    <div class="chart-box" id="chart-class"></div>
+    <ul class="legend" id="legend-class"></ul>
+    <figcaption>High arousal is the majority, about 72 to 28. A model that always says 'high' would already get 72% accuracy, so accuracy alone says nothing here.</figcaption>
+  </figure>
+
+  <figure>
+    <p class="chart-title">Training pool by who triggered the survey</p>
+    <div class="chart-box" id="chart-source"></div>
+    <ul class="legend" id="legend-source"></ul>
+    <figcaption>ML_MODEL surveys were triggered by an older arousal model, so they are not a random sample of moments. SCHEDULED ones are.</figcaption>
+  </figure>
+
+  <div class="note-box">The removed total is <strong><span data-t="nRemovedTotal"></span></strong> events, which matches the instructor's slide ('cut 40–60, about 5k of 18k'). CLAUDE.md estimated about 5.3k for the middle alone; the measured middle is <span data-t="nRowsInMiddle"></span> and the exact-50 answers make up the rest.</div>
+  <p class="chart-note">The label report counts <span data-t="nEvents"></span> events. The feature table has <span data-t="nRows"></span> usable rows, <span data-t="nLabelGap"></span> fewer.</p>
+</section>
+
+<section id="s4" aria-labelledby="h-s4">
+  <h2 id="h-s4">4. What the sensor features say</h2>
+  <p>Each event has <span class="num" data-t="nFeatures"></span> feature columns: motion (accelerometer, gyroscope, wrist angle), heart rate, PPG pulse quality, pressure and light, computed over several parts of the 5-minute window.</p>
+
+  <h3>The parts of the window</h3>
+  <ul class="facts">
+    <li><code>_all</code>: the whole 5-minute window, from −150 s to +150 s around the report moment.</li>
+    <li><code>_pre</code>: −150 s to 0 s, the 2.5 minutes before the report moment.</li>
+    <li><code>_post</code>: 0 s to +150 s, the 2.5 minutes after the report moment.</li>
+    <li><code>_early</code>: −150 s to −90 s, the first minute of the window.</li>
+  </ul>
+  <p class="src-note">Source: src/sensor_features.py, module docstring lines 7 and 8, and the constants on lines 24 to 28.</p>
+
+  <div class="note-box"><strong>Caveat for D2.</strong> The filters are zero-phase, so <code>_pre</code> values also use a little signal from after the report. The module docstring says a real-time model that uses <code>_pre</code> alone needs a causal filter (lines 12 and 13).</div>
+
+  <figure>
+    <p class="chart-title">Where the windows sit, in seconds from the report moment</p>
+    <div class="chart-box" id="chart-timeline"></div>
+    <p class="chart-note">Solid line: report moment (0 s). Dashed line: window end, median +150 s. Orange marker: survey start, about +<span data-t="surveyStart"></span> s. The marker is derived from the medians: the window end (+<span data-t="endEmotion"></span> s) minus the window end relative to the survey start (−<span data-t="endStarted"></span> s). For about 1 event in 20 (p95), the window ends about 150 s after the survey starts, so some windows include the answering.</p>
+  </figure>
+
+  <figure>
+    <p class="chart-title">4a. Single-feature AUC, top 12 for the whole window and for the part before the report</p>
+    <div class="two-charts">
+      <div>
+        <p class="chart-sub">Whole window (top_auc.all)</p>
+        <div class="chart-box" id="chart-auc-all"></div>
+      </div>
+      <div>
+        <p class="chart-sub">Before the report only (top_auc.pre_only)</p>
+        <div class="chart-box" id="chart-auc-pre"></div>
+      </div>
+    </div>
+    <ul class="legend">
+      <li><span class="sw cat-motion"></span>motion</li>
+      <li><span class="sw cat-hr"></span>heart rate (hrm_)</li>
+      <li><span class="sw cat-ppg"></span>PPG pulse (ppg_)</li>
+      <li><span class="sw cat-other"></span>other</li>
+    </ul>
+    <figcaption>AUC is the chance that a random high-arousal event scores higher than a random low one. 0.5 is guessing. The best single feature reaches about 0.62, so every signal is weak alone and the model has to combine many.</figcaption>
+    <p class="chart-note">Bars start at 0.50. Each list is ordered by distance from 0.50, so a value below 0.50 is a signal in the opposite direction. <code>ppg_valid_ibi_frac_pre</code> (<span class="num" data-t="aucPpgPre"></span>) is in the pre-report list for that reason.</p>
+  </figure>
+
+  <ul class="facts">
+    <li><strong>Motion leads.</strong> The share of active time (<code>motion_active_frac_all</code>) has AUC <span class="num" data-t="aucMotion"></span>; mean heart rate (<code>hrm_v1_mean_all</code>) only <span class="num" data-t="aucHrV1"></span>.</li>
+    <li>Motion and heart rate move together (Spearman <span class="num" data-t="spearmanMotionHrV1"></span>): people who move have a higher pulse.</li>
+    <li>The motion signal is not an artifact of the old model's triggers: on SCHEDULED surveys alone it still has AUC <span class="num" data-t="aucMotionSched"></span>.</li>
+    <li>HRM column v1 is heart rate in bpm (read from its values, since the column names are still masked: median window mean <span class="num" data-t="hrmV1Bpm"></span>). v3 is the beat interval in ms (median <span class="num" data-t="hrmV3Ms"></span>), the same signal inverted: its Spearman with motion is <span class="num" data-t="spearmanMotionHrV3"></span>, against <span class="num" data-t="spearmanMotionHrV1"></span> for v1. v2 and v4 are zero in the typical window (median zero share <span class="num" data-t="hrmV2Zero"></span>). v2, v3 and v4 are dropped.</li>
+  </ul>
+
+  <div class="callout">
+    <h3>The tension</h3>
+    <p>The app must not flag physical exertion as emotion (someone climbs stairs, stops, and the pulse is still high). Yet motion is the strongest predictor of high arousal in this data. Decision 3 is about this.</p>
+  </div>
+</section>
+
+<section id="s5" aria-labelledby="h-s5">
+  <h2 id="h-s5">5. How the split works and why</h2>
+  <p>The app will run on new patients, people the model has never seen. The test score must measure exactly that. One person's events look alike (same wrist, same resting pulse, same habits), so if a person's events land in both training and test, the model partly recognises the person and the score is inflated. So the split is by person: every person goes wholly into train, validation or test.</p>
+  <p>A 'person' here is a merged group. There are <span data-t="nPersonFolders"></span> folders but <span data-t="nParticipantValues"></span> participant IDs, and <span data-t="pctFoldersMulti"></span> of folders contain more than one ID, so folders and IDs that touch each other are merged into one group. That gives <span data-t="nGroupId"></span> groups.</p>
+
+  <figure>
+    <p class="chart-title">The order of operations</p>
+    <div class="chart-box" id="chart-flow"></div>
+  </figure>
+
+  <h3>Two ways to split</h3>
+  <div class="split-opts">
+    <div class="panel">
+      <h3 style="margin-top: 0.2em">Option A: One fixed split, 70 / 15 / 15 by person</h3>
+      <div class="chart-box" id="dots-a"></div>
+      <ul class="legend">
+        <li><span class="sw part-train"></span>train</li>
+        <li><span class="sw part-val"></span>validation</li>
+        <li><span class="sw part-test"></span>test</li>
+      </ul>
+      <p>About <span class="num" data-t="trainA"></span> / <span class="num" data-t="valA"></span> / <span class="num" data-t="testA"></span> people.</p>
+      <p>This is what <code>split_data</code> in src/safe_ml.py does now (GroupShuffleSplit, seed 42, not stratified). Simple and fast. Weak spot: the validation score rests on about <span class="num" data-t="valA"></span> people, so which <span class="num" data-t="valA"></span> you happened to draw can swing the model ranking.</p>
+    </div>
+    <div class="panel">
+      <h3 style="margin-top: 0.2em">Option B: Held-out test plus 5-fold cross-validation by person <span class="chip chip-rec">Recommended</span></h3>
+      <div class="chart-box" id="dots-b"></div>
+      <ul class="legend">
+        <li><span class="sw part-test"></span>test (held out once)</li>
+        <li><span class="sw fold-1"></span>fold 1</li>
+        <li><span class="sw fold-2"></span>fold 2</li>
+        <li><span class="sw fold-3"></span>fold 3</li>
+        <li><span class="sw fold-4"></span>fold 4</li>
+        <li><span class="sw fold-5"></span>fold 5</li>
+      </ul>
+      <p>15% of people are set aside as the test part once (about <span class="num" data-t="testB"></span> people). The other 85% (about <span class="num" data-t="cvB"></span> people) are cut into 5 folds of <span class="num" data-t="foldRange"></span> people; each model is trained 5 times, each time validated on a different fold, and the 5 scores are averaged. Stratified, so each fold has a similar high/low share. Every person is used for validation once, so the model ranking is far less luck-dependent. Training 5 times costs little here: about 10k rows (85% of the <span class="num" data-t="nRowsAfterCut"></span>-row training pool). The code name is StratifiedGroupKFold.</p>
+    </div>
+  </div>
+  <p class="chart-note">Each dot is one person. The layout is illustrative, not the real assignment, which the reports do not contain.</p>
+
+  <div class="panel checks" style="margin-top: 26px">
+    <h3 style="margin-top: 0.2em">How you will check the split</h3>
+    <p>This is what you check after the agent runs Step 4. The split report must show:</p>
+    <ul>
+      <li>people per part, and zero people appearing in two parts;</li>
+      <li>events per part before and after the cut;</li>
+      <li>the high-arousal share per part (should be close to <span class="num" data-t="shareHigh1"></span> in each);</li>
+      <li>the SCHEDULED / ML_MODEL / SELF_TRIGGERED share per part;</li>
+      <li>for option B, the same per fold.</li>
+    </ul>
+  </div>
+</section>
+
+<section id="s6" aria-labelledby="h-s6">
+  <h2 id="h-s6">6. Decisions</h2>
+  <p>Eight decisions. The recommended option is pre-selected. Each card says what changes if you pick the other.</p>
+  <div id="decisions"></div>
+  <p class="plan-line"><strong>Also in Step 4, regardless of choices:</strong> a cheap experiment training with and without the cut, compared on the same validation folds.</p>
+</section>
+
+<section id="s7" aria-labelledby="h-s7">
+  <h2 id="h-s7">7. Before Step 4 starts</h2>
+  <ul class="checklist">
+    <li><input type="checkbox" id="check-1"><label for="check-1">Merge <code>format-notebook</code> into <code>master</code> and push, so GitHub has Step 3 (<code>61a205a</code>).</label></li>
+    <li><input type="checkbox" id="check-2"><label for="check-2">Before that commit, confirm no notebook cell shows data rows (your rule).</label></li>
+    <li><input type="checkbox" id="check-3"><label for="check-3">Delete the untracked temp copy <code>cells/03_features.ipynb</code> or keep it out of git.</label></li>
+  </ul>
+  <p class="meta">Checked 14.11 with read-only git: <code>format-notebook</code> is at <code>61a205a</code>, <code>master</code> at <code>5c1a500</code> (same as origin/master), and <code>git status</code> lists <code>cells/03_features.ipynb</code> as untracked.</p>
+</section>
+
+<section id="s8" aria-labelledby="h-s8">
+  <h2 id="h-s8">8. Send to the agent</h2>
+  <p>Your choices and notes as text for the project agent. It updates as you change them.</p>
+  <label class="field-label" for="handoff">Decisions for the project agent (read-only)</label>
+  <textarea id="handoff" readonly spellcheck="false"></textarea>
+  <div class="btn-row">
+    <button type="button" class="btn" id="copy-btn">Copy decisions</button>
+    <span id="copy-status" role="status" aria-live="polite"></span>
+  </div>
+</section>
+
+<footer class="sources" aria-labelledby="h-src">
+  <h2 id="h-src">Sources</h2>
+  <p>Where the agent's proposal lives (it is spread over four places): CLAUDE.md (Project context, Method); cells/02_labels.py (Decisions); cells/03_features.py (Findings and preprocessing decisions); src/safe_ml.py (split_data, build_preprocessor, candidate_models, compare_models, final_test).</p>
+  <p>Known mismatches: CLAUDE.md says binaryModelOutput is present in 42% of events (a 50-event sample); the full scan says <span data-t="binaryPresent"></span> (binary_model_output.present_frac). The feature list in cells/03 says about 170 features; the report has <span data-t="nFeatures"></span> columns. CLAUDE.md and the spec ask for class weights, but the code already sets balanced class weights for three of its six models (see D7).</p>
+  <p>No chart files existed in the project; the charts above are drawn from the aggregate reports.</p>
+</footer>
+
+</div>
+<script>
+const DATA = {
+  // Aggregates only, copied unchanged from the two reports. Each line names its JSON key path.
+  nEvents: 17532, // label_report.json: counts.n_events
+  nPersonFolders: 152, // label_report.json: counts.n_persons (hash folders)
+  nParticipantValues: 139, // label_report.json: participant_consistency.n_participant_values
+  fracFoldersOneParticipant: 0.9211, // label_report.json: participant_consistency.frac_persons_with_one_participant
+  arousalMean: 57.8261, // label_report.json: arousal.mean
+  valenceMean: 58.0923, // label_report.json: valence.mean
+  arousalEq50Share: 0.2602, // label_report.json: arousal.share_at_scale_midpoint_candidates.eq_50
+  arousalHistLabels: ["-inf..9.0", "9.0..13.55", "13.55..18.1", "18.1..22.65", "22.65..27.2", "27.2..31.75", "31.75..36.3", "36.3..40.85", "40.85..45.4", "45.4..49.95", "49.95..54.5", "54.5..59.05", "59.05..63.6", "63.6..68.15", "68.15..72.7", "72.7..77.25", "77.25..81.8", "81.8..86.35", "86.35..90.9", "90.9..95.45", "95.45..inf"], // label_report.json: arousal.histogram.counts (keys, in order)
+  arousalHistCounts: [165, 128, 192, 231, 363, 436, 676, 689, 702, 207, 4827, 1029, 1256, 1495, 1223, 1111, 817, 664, 360, 260, 701], // label_report.json: arousal.histogram.counts (values, in order)
+  // label_report.json: joint.counts_arousal_by_valence (rows = arousal bins, columns = valence bins; null = hidden)
+  jointCounts: [
+    [34, 46, 63, 49, 141, 33, 44, 43, 17, 15],
+    [15, 49, 84, 86, 136, 42, 62, 72, 37, null],
+    [null, 35, 118, 139, 226, 104, 208, 194, 49, 26],
+    [null, 30, 83, 168, 249, 259, 320, 204, 49, 18],
+    [52, 70, 144, 173, 3330, 235, 414, 365, 122, 129],
+    [null, 37, 109, 237, 209, 428, 576, 483, 159, 38],
+    [25, 83, 225, 298, 220, 122, 558, 700, 372, 115],
+    [45, 128, 228, 133, 148, 62, 168, 483, 352, 181],
+    [55, 103, 105, 47, 69, 25, 77, 98, 274, 171],
+    [140, 66, 59, 15, 40, null, 24, 37, 80, 490],
+  ],
+  arousalEdges: [9.0, 18.1, 27.2, 36.3, 45.4, 54.5, 63.6, 72.7, 81.8, 90.9, 100.0], // label_report.json: joint.arousal_edges
+  valenceEdges: [3.0, 12.7, 22.4, 32.1, 41.8, 51.5, 61.2, 70.9, 80.6, 90.3, 100.0], // label_report.json: joint.valence_edges
+  spearmanArousalValence: 0.2409, // label_report.json: joint.spearman_arousal_valence
+  betweenPersonShareArousal: 0.1546, // label_report.json: per_person.arousal_between_person_var_share
+  binaryPresentFrac: 0.277, // label_report.json: binary_model_output.present_frac
+  endMinusEmotionMedian: 150.2898, // label_report.json: window_offset.end_minus_emotion_s.median
+  endMinusStartedMedian: -56.0807, // label_report.json: window_offset.end_minus_started_s.median
+  nRows: 17418, // feature_quality.json: counts.rows
+  nGroupId: 151, // feature_quality.json: counts.n_group_id
+  nRowsInMiddle: 4376, // feature_quality.json: counts.rows_in_middle
+  nRowsAfterCut: 11869, // feature_quality.json: counts.rows_after_cut
+  nHigh1AfterCut: 8562, // feature_quality.json: counts.after_cut_label_high_1
+  nHigh0AfterCut: 3307, // feature_quality.json: counts.after_cut_label_high_0
+  shareHigh1AfterCut: 0.7214, // feature_quality.json: counts.share_label_high_1_after_cut
+  srcAfterCut: {"SCHEDULED": 7134, "ML_MODEL": 3394, "SELF_TRIGGERED": 1341}, // feature_quality.json: counts.after_cut_rows_by_source
+  srcShareAfterCut: {"SCHEDULED": 0.6011, "ML_MODEL": 0.286, "SELF_TRIGGERED": 0.113}, // feature_quality.json: counts.after_cut_share_by_source
+  nFeatures: 198, // feature_quality.json: features (number of keys)
+  aucMotionActiveAll: 0.6189, // feature_quality.json: features.motion_active_frac_all.auc_label_high
+  aucHrV1MeanAll: 0.5449, // feature_quality.json: features.hrm_v1_mean_all.auc_label_high
+  aucMotionActiveAllScheduled: 0.6186, // feature_quality.json: auc_by_source.motion_active_frac_all.SCHEDULED
+  spearmanMotionHrV1: 0.4675, // feature_quality.json: exertion.spearman_motion_vs_heart_rate.motion_active_frac_all.hrm_v1_mean_all
+  spearmanMotionHrV3: -0.4846, // feature_quality.json: exertion.spearman_motion_vs_heart_rate.motion_active_frac_all.hrm_v3_mean_all
+  // feature_quality.json: top_auc.all (first 12 entries)
+  topAucAll: [{"feature": "motion_active_frac_all", "auc": 0.6189}, {"feature": "motion_linmag_mean_all", "auc": 0.6163}, {"feature": "motion_gyro_mean_all", "auc": 0.6145}, {"feature": "motion_linmag_p90_all", "auc": 0.6125}, {"feature": "motion_active_frac_post", "auc": 0.6114}, {"feature": "motion_linmag_mean_post", "auc": 0.6084}, {"feature": "motion_linmag_mean_pre", "auc": 0.6084}, {"feature": "motion_gyro_mean_pre", "auc": 0.6079}, {"feature": "motion_gyro_mean_post", "auc": 0.6073}, {"feature": "motion_active_frac_pre", "auc": 0.6067}, {"feature": "motion_linmag_p90_pre", "auc": 0.6055}, {"feature": "motion_linmag_p90_post", "auc": 0.6053}],
+  // feature_quality.json: top_auc.pre_only (first 12 entries)
+  topAucPre: [{"feature": "motion_linmag_mean_pre", "auc": 0.6084}, {"feature": "motion_gyro_mean_pre", "auc": 0.6079}, {"feature": "motion_active_frac_pre", "auc": 0.6067}, {"feature": "motion_linmag_p90_pre", "auc": 0.6055}, {"feature": "motion_linmag_mean_early", "auc": 0.6032}, {"feature": "motion_gyro_mean_early", "auc": 0.6024}, {"feature": "motion_active_frac_early", "auc": 0.6011}, {"feature": "motion_linmag_p90_early", "auc": 0.6001}, {"feature": "motion_linmag_std_pre", "auc": 0.5971}, {"feature": "motion_gyro_std_pre", "auc": 0.5954}, {"feature": "ppg_valid_ibi_frac_pre", "auc": 0.4077}, {"feature": "ppg_rmssd_pre", "auc": 0.5918}],
+  // feature_quality.json: coverage.<sensor>.share_cov_below_0_8
+  shareCovBelow08: {"ACC": 0.0267, "GYR": 0.0263, "GRAV": 0.0268, "HRM": 0.0286, "HRM_RAW": 0.028, "PRESSURE": 0.0245, "LIGHT": 0.0253},
+  hrmV1MeanP50: 81.5835, // feature_quality.json: hrm_columns.v1.mean.p50
+  hrmV3MeanP50: 729.681, // feature_quality.json: hrm_columns.v3.mean.p50
+  hrmV2ZeroP50: 1.0, // feature_quality.json: hrm_columns.v2.zero_frac_p50
+};
+
+"use strict";
+
+/* ---------- formatting ---------- */
+const fmtInt = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+const pct = (x, d) => (x * 100).toFixed(d) + "%";
+const dec = (x, d) => x.toFixed(d).replace("-", "−");
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const svgWrap = (w, h, label, inner) =>
+  `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(label)}" focusable="false">${inner}</svg>`;
+const family = (f) => (f.startsWith("motion_") ? "motion" : f.startsWith("hrm_") ? "hr" : f.startsWith("ppg_") ? "ppg" : "other");
+const parseBin = (label) => {
+  const [a, b] = label.split("..");
+  return { lo: a === "-inf" ? -Infinity : Number(a), hi: b === "inf" ? Infinity : Number(b) };
+};
+const wrapText = (text, max) => {
+  const lines = [];
+  let cur = "";
+  text.split(" ").forEach((w) => {
+    const next = cur ? cur + " " + w : w;
+    if (next.length > max && cur) { lines.push(cur); cur = w; } else { cur = next; }
+  });
+  if (cur) lines.push(cur);
+  return lines;
+};
+const labelBox = (x, y, text, anchor) => {
+  const w = text.length * 6.6 + 8;
+  const x0 = anchor === "end" ? x - w + 4 : anchor === "middle" ? x - w / 2 : x - 4;
+  return `<rect x="${x0}" y="${y - 12}" width="${w}" height="16" class="label-bg"></rect>` +
+    `<text x="${x}" y="${y}" text-anchor="${anchor}" class="lbl">${esc(text)}</text>`;
+};
+
+/* ---------- derived values (arithmetic on DATA only) ---------- */
+const afterMiddle = DATA.nRows - DATA.nRowsInMiddle;              // counts.rows - counts.rows_in_middle
+const removedExact50 = afterMiddle - DATA.nRowsAfterCut;          // (rows - rows_in_middle) - counts.rows_after_cut
+const removedTotal = DATA.nRows - DATA.nRowsAfterCut;             // counts.rows - counts.rows_after_cut
+const labelGap = DATA.nEvents - DATA.nRows;                       // label_report counts.n_events - counts.rows
+const covValues = Object.values(DATA.shareCovBelow08);            // coverage.<sensor>.share_cov_below_0_8
+const nPeople = DATA.nGroupId;                                    // counts.n_group_id
+const trainA = Math.round(0.70 * nPeople);
+const valA = Math.round(0.15 * nPeople);
+const testA = nPeople - trainA - valA;
+const testB = Math.round(0.15 * nPeople);
+const cvB = nPeople - testB;
+const foldSizes = [0, 1, 2, 3, 4].map((i) => Math.floor(cvB / 5) + (i < cvB % 5 ? 1 : 0));
+const surveyStart = DATA.endMinusEmotionMedian - DATA.endMinusStartedMedian;   // window_offset medians
+const maxCell = Math.max(...DATA.jointCounts.flat().filter((v) => v !== null)); // joint.counts_arousal_by_valence
+const shareLow = 1 - DATA.shareHigh1AfterCut;                    // 1 - counts.share_label_high_1_after_cut
+const srcShare = DATA.srcShareAfterCut;
+const srcCount = DATA.srcAfterCut;
+const aucPpgPre = DATA.topAucPre.find((x) => x.feature === "ppg_valid_ibi_frac_pre").auc;
+
+/* ---------- text values, filled into [data-t] slots ---------- */
+const T = {
+  nEvents: fmtInt(DATA.nEvents),                              // label_report.json counts.n_events
+  nRows: fmtInt(DATA.nRows),                                  // feature_quality.json counts.rows
+  nGroupId: fmtInt(DATA.nGroupId),                            // feature_quality.json counts.n_group_id
+  nFeatures: fmtInt(DATA.nFeatures),                          // feature_quality.json features (number of keys)
+  nRowsInMiddle: fmtInt(DATA.nRowsInMiddle),                  // counts.rows_in_middle
+  nRowsAfterCut: fmtInt(DATA.nRowsAfterCut),                  // counts.rows_after_cut
+  nAfterMiddle: fmtInt(afterMiddle),                          // derived: rows - rows_in_middle
+  nRemovedExact50: fmtInt(removedExact50),                    // derived: see above
+  nRemovedTotal: fmtInt(removedTotal),                        // derived: rows - rows_after_cut
+  nLabelGap: fmtInt(labelGap),                                // derived: label_report n_events - rows
+  nPersonFolders: fmtInt(DATA.nPersonFolders),                // label_report.json counts.n_persons
+  nParticipantValues: fmtInt(DATA.nParticipantValues),        // label_report.json participant_consistency.n_participant_values
+  pctFoldersMulti: pct(1 - DATA.fracFoldersOneParticipant, 1), // derived: 1 - participant_consistency.frac_persons_with_one_participant
+  arousalMean: dec(DATA.arousalMean, 1),                      // label_report.json arousal.mean
+  valenceMean: dec(DATA.valenceMean, 1),                      // label_report.json valence.mean
+  arousalEq50: pct(DATA.arousalEq50Share, 1),                 // arousal.share_at_scale_midpoint_candidates.eq_50
+  betweenPct: pct(DATA.betweenPersonShareArousal, 0),         // per_person.arousal_between_person_var_share
+  spearmanAV: dec(DATA.spearmanArousalValence, 2),            // joint.spearman_arousal_valence
+  binaryPresent: pct(DATA.binaryPresentFrac, 1),              // binary_model_output.present_frac
+  maxCell: fmtInt(maxCell),                                   // joint.counts_arousal_by_valence (largest cell)
+  surveyStart: fmtInt(surveyStart),                           // derived: window_offset.end_minus_emotion_s.median - end_minus_started_s.median
+  endEmotion: fmtInt(DATA.endMinusEmotionMedian),             // window_offset.end_minus_emotion_s.median
+  endStarted: fmtInt(-DATA.endMinusStartedMedian),            // window_offset.end_minus_started_s.median
+  nHigh1: fmtInt(DATA.nHigh1AfterCut),                        // counts.after_cut_label_high_1
+  nHigh0: fmtInt(DATA.nHigh0AfterCut),                        // counts.after_cut_label_high_0
+  shareHigh1: pct(DATA.shareHigh1AfterCut, 1),                // counts.share_label_high_1_after_cut
+  shareHigh0: pct(shareLow, 1),                               // derived: 1 - share_label_high_1_after_cut
+  nSched: fmtInt(srcCount.SCHEDULED),                         // counts.after_cut_rows_by_source.SCHEDULED
+  nML: fmtInt(srcCount.ML_MODEL),                             // counts.after_cut_rows_by_source.ML_MODEL
+  nSelf: fmtInt(srcCount.SELF_TRIGGERED),                     // counts.after_cut_rows_by_source.SELF_TRIGGERED
+  shSched: pct(srcShare.SCHEDULED, 1),                        // counts.after_cut_share_by_source.SCHEDULED
+  shML: pct(srcShare.ML_MODEL, 1),                            // counts.after_cut_share_by_source.ML_MODEL
+  shSelf: pct(srcShare.SELF_TRIGGERED, 1),                    // counts.after_cut_share_by_source.SELF_TRIGGERED
+  aucMotion: dec(DATA.aucMotionActiveAll, 2),                 // features.motion_active_frac_all.auc_label_high
+  aucHrV1: dec(DATA.aucHrV1MeanAll, 2),                       // features.hrm_v1_mean_all.auc_label_high
+  aucMotionSched: dec(DATA.aucMotionActiveAllScheduled, 2),   // auc_by_source.motion_active_frac_all.SCHEDULED
+  spearmanMotionHrV1: dec(DATA.spearmanMotionHrV1, 2),        // exertion.spearman_motion_vs_heart_rate.motion_active_frac_all.hrm_v1_mean_all
+  spearmanMotionHrV3: dec(DATA.spearmanMotionHrV3, 2),        // exertion.spearman_motion_vs_heart_rate.motion_active_frac_all.hrm_v3_mean_all
+  topAll: dec(DATA.topAucAll[0].auc, 2),                      // top_auc.all[0].auc
+  topPre: dec(DATA.topAucPre[0].auc, 2),                      // top_auc.pre_only[0].auc
+  aucPpgPre: dec(aucPpgPre, 2),                               // top_auc.pre_only (ppg_valid_ibi_frac_pre)
+  covAcc: pct(DATA.shareCovBelow08.ACC, 1),                   // coverage.ACC.share_cov_below_0_8
+  covMin: (Math.min(...covValues) * 100).toFixed(1),          // coverage.<sensor>.share_cov_below_0_8 (lowest)
+  covMax: (Math.max(...covValues) * 100).toFixed(1),          // coverage.<sensor>.share_cov_below_0_8 (highest)
+  hrmV1Bpm: fmtInt(DATA.hrmV1MeanP50),                        // hrm_columns.v1.mean.p50
+  hrmV3Ms: fmtInt(DATA.hrmV3MeanP50),                         // hrm_columns.v3.mean.p50
+  hrmV2Zero: dec(DATA.hrmV2ZeroP50, 1),                       // hrm_columns.v2.zero_frac_p50
+  trainA: fmtInt(trainA),                                     // derived: 70% of counts.n_group_id
+  valA: fmtInt(valA),                                         // derived: 15% of counts.n_group_id
+  testA: fmtInt(testA),                                       // derived: remainder
+  testB: fmtInt(testB),                                       // derived: 15% of counts.n_group_id
+  cvB: fmtInt(cvB),                                           // derived: remainder
+  foldRange: `${Math.min(...foldSizes)} or ${Math.max(...foldSizes)}`, // derived: cvB split into 5 folds
+  cvRows: fmtInt(Math.round(0.85 * DATA.nRowsAfterCut)),      // derived: 85% of counts.rows_after_cut
+};
+
+/* ---------- decisions ---------- */
+const DECISIONS = [
+  {
+    n: 1, title: "Split scheme", short: "Split scheme",
+    q: "How do we split people into parts?", rec: "b",
+    opts: [
+      { k: "a", label: "One fixed split, 70/15/15 by person (the code now).",
+        cons: "Simple and fast. The validation score rests on about <span class=\"num\" data-t=\"valA\"></span> people.",
+        hand: "one fixed split, 70/15/15 by person (the code now)." },
+      { k: "b", label: "Test 15% of people held out; 5-fold stratified cross-validation by person on the rest.",
+        cons: "The test part is about <span class=\"num\" data-t=\"testB\"></span> people, used once. The other <span class=\"num\" data-t=\"cvB\"></span> people are validated in 5 folds, each fold once.",
+        hand: "test 15% of people held out; 5-fold StratifiedGroupKFold by merged person group on the rest." },
+    ],
+    why: "<span class=\"num\" data-t=\"nGroupId\"></span> people is small; one validation set of about <span class=\"num\" data-t=\"valA\"></span> people makes the model comparison noisy.",
+  },
+  {
+    n: 2, title: "Which part of the window the model sees", short: "Window",
+    q: "Features from the whole window, or only from before the report?", rec: "b",
+    opts: [
+      { k: "a", label: "Whole window (<code>_all</code> features).",
+        cons: "Uses the minutes after the report too, including motion from answering the survey.",
+        hand: "whole window (_all features)." },
+      { k: "b", label: "Only the part before the report (<code>_pre</code> features) as the main model; report the whole-window model next to it for comparison.",
+        cons: "Decides without seeing the future. The whole-window model stays as a comparison.",
+        hand: "main model on _pre features; whole-window (_all) model reported for comparison." },
+      { k: "c", label: "Only <code>_pre</code>, no comparison.",
+        cons: "Simplest. Nothing shows what the whole window would have added.",
+        hand: "main model on _pre features only, no whole-window comparison." },
+    ],
+    why: "After the report many people pick up the watch to fill in the survey, which is motion caused by answering, not by emotion. The app also has to decide without seeing the future. The cost is small: the top <code>pre_only</code> AUC is <span class=\"num\" data-t=\"topPre\"></span>, the top <code>all</code> AUC is <span class=\"num\" data-t=\"topAll\"></span> (section 4). Caveat: the filters are zero-phase, so <code>_pre</code> values use a little signal from after the report (section 4).",
+  },
+  {
+    n: 3, title: "Motion features", short: "Motion",
+    q: "Keep motion, or drop it because of the exertion problem?", rec: "a",
+    opts: [
+      { k: "a", label: "Keep motion. Add 'heart rate in excess of what motion explains' and per-person baselines. Report false positives on high-motion and post-motion windows separately.",
+        cons: "Measures the exertion problem instead of assuming it.",
+        hand: "keep motion; add 'heart rate in excess of what motion explains' and per-person baselines; report false positives on high-motion and post-motion windows separately." },
+      { k: "b", label: "Drop all motion features; the model sees physiology only.",
+        cons: "Likely lowers every score, because motion carries most of the signal.",
+        hand: "drop all motion features; the model sees physiology only." },
+    ],
+    why: "Motion carries most of the signal. Dropping it likely lowers every score. Keeping it and measuring the false-positive rate on high-motion windows shows whether the exertion problem is real, which you can then write up honestly.",
+  },
+  {
+    n: 4, title: "Windows with poor sensor coverage", short: "Poor coverage",
+    q: "About <span class=\"num\" data-t=\"covMin\"></span> to <span class=\"num\" data-t=\"covMax\"></span>% of windows (depending on the sensor) have less than 80% of their samples. What do we do with them?", rec: "a",
+    opts: [
+      { k: "a", label: "Drop them.",
+        cons: "Simpler and safer for a first model. Removes <span class=\"num\" data-t=\"covMin\"></span> to <span class=\"num\" data-t=\"covMax\"></span>% of windows.",
+        hand: "drop them." },
+      { k: "b", label: "Keep them and add a coverage flag as a feature.",
+        cons: "Keeps every window. The flag gives the model one more feature.",
+        hand: "keep them and add a coverage flag as a feature." },
+    ],
+    why: "About <span class=\"num\" data-t=\"covAcc\"></span> is small (the accelerometer share; the other sensors range from <span class=\"num\" data-t=\"covMin\"></span> to <span class=\"num\" data-t=\"covMax\"></span>%), so dropping is simpler and safer for a first model.",
+  },
+  {
+    n: 5, title: "Exact-50 answers in the realistic score", short: "Exact-50 answers",
+    q: "In the full test set, what happens to arousal = 50?", rec: "a",
+    opts: [
+      { k: "a", label: "Leave them out of both scores.",
+        cons: "Neither score uses an answer whose true label is unknown.",
+        hand: "leave them out of both scores." },
+      { k: "b", label: "Count them as low arousal (class 0).",
+        cons: "Every exact 50 is scored as low arousal, whatever it really meant.",
+        hand: "count them as low arousal (class 0) in the full test set." },
+    ],
+    why: "A 50 is most likely an untouched slider, so its true label is unknown. Counting it as low would punish the model for answers nobody gave.",
+  },
+  {
+    n: 6, title: "Models to compare", short: "Models",
+    q: "Which models go into the comparison?", rec: "b",
+    opts: [
+      { k: "a", label: "The list in the code: always-majority baseline, logistic regression, decision tree (depth 6), random forest, gradient boosting, small neural net (MLP 64-32).",
+        cons: "Six models, all already in src/safe_ml.py.",
+        hand: "the list in the code (majority baseline, logistic regression, decision tree depth 6, random forest, gradient boosting, MLP 64-32)." },
+      { k: "b", label: "The same list plus SVMs: a linear SVM and an RBF-kernel SVM.",
+        cons: "Two more models, both cheap at about <span class=\"num\" data-t=\"cvRows\"></span> rows.",
+        hand: "the same list plus a linear SVM and an RBF-kernel SVM." },
+    ],
+    why: "You planned to try SVMs. Both are cheap at about 10k rows. A linear SVM is tiny and could run on the watch; an RBF SVM stores many support vectors, so it is a phone-side model. Every model is compared on validation by score, training time, size in KB and prediction time.",
+  },
+  {
+    n: 7, title: "Class imbalance and the metric", short: "Imbalance and metric",
+    q: "How do we handle the 72/28 imbalance?", rec: "a",
+    opts: [
+      { k: "a", label: "Class weights ('balanced'), then tune the decision threshold on validation to maximise F1 of class 1. Report F1 of class 1, balanced accuracy, macro F1, PR-AUC and the confusion matrix.",
+        cons: "Keeps every event. The threshold is set on validation, never on test.",
+        hand: "class weights ('balanced'), threshold tuned on validation to maximise F1 of class 1; report F1 of class 1, balanced accuracy, macro F1, PR-AUC and the confusion matrix." },
+      { k: "b", label: "Undersample high-arousal events in training instead of weights.",
+        cons: "Throws away high-arousal training events.",
+        hand: "undersample high-arousal events in training instead of class weights." },
+    ],
+    why: "Weights keep every event. The code today reports accuracy, balanced accuracy, macro F1 and ROC-AUC, but not F1 of class 1, PR-AUC or threshold tuning; the agent adds those in Step 4. The code already sets balanced class weights for logistic regression, the decision tree and the random forest, but not for gradient boosting or the MLP.",
+  },
+  {
+    n: 8, title: "Surveys triggered by the old model", short: "ML_MODEL surveys",
+    q: "<span class=\"num\" data-t=\"shML\"></span> of the training pool are ML_MODEL surveys. What do we do with them?", rec: "a",
+    opts: [
+      { k: "a", label: "Keep them in training. Report test scores on all events and on SCHEDULED events only.",
+        cons: "Keeps all <span class=\"num\" data-t=\"nRowsAfterCut\"></span> training rows. The SCHEDULED-only score is the unbiased one.",
+        hand: "keep them in training; report test scores on all events and on SCHEDULED events only." },
+      { k: "b", label: "Drop ML_MODEL events everywhere.",
+        cons: "Removes <span class=\"num\" data-t=\"nML\"></span> of the <span class=\"num\" data-t=\"nRowsAfterCut\"></span> training rows, and the same events from validation and test.",
+        hand: "drop ML_MODEL events everywhere." },
+    ],
+    why: "They are real reports, just from a biased choice of moments. The SCHEDULED-only score is the unbiased one.",
+  },
+];
+
+/* ---------- charts ---------- */
+function drawHistogram(el) {
+  const labels = DATA.arousalHistLabels;
+  const counts = DATA.arousalHistCounts;
+  const W = 460, H = 262, L = 50, R = 10, Tp = 16, B = 62;
+  const pw = W - L - R, ph = H - Tp - B, n = counts.length, bw = pw / n;
+  const yMax = 5000;
+  const y = (c) => Tp + ph - (c / yMax) * ph;
+  const hi = labels.findIndex((l) => { const b = parseBin(l); return b.lo <= 50 && 50 < b.hi; });
+  const binW = (parseBin(labels[2]).lo - parseBin(labels[1]).lo).toFixed(2);
+  let out = "";
+  for (let t = 0; t <= yMax; t += 1000) {
+    out += `<line class="grid" x1="${L}" x2="${W - R}" y1="${y(t)}" y2="${y(t)}"></line>`;
+    out += `<text class="tick" x="${L - 6}" y="${y(t) + 4}" text-anchor="end">${fmtInt(t)}</text>`;
+  }
+  counts.forEach((c, i) => {
+    const x = L + i * bw + 1.5;
+    const cls = i === hi ? "bar-hi" : "bar";
+    out += `<rect x="${x}" y="${y(c)}" width="${bw - 3}" height="${Tp + ph - y(c)}" class="${cls}"><title>${esc(labels[i])}: ${fmtInt(c)} events</title></rect>`;
+  });
+  out += `<line class="axis" x1="${L}" x2="${W - R}" y1="${Tp + ph}" y2="${Tp + ph}"></line>`;
+  [1, 4, 7, 10, 13, 16, 19].forEach((k) => {
+    const x = L + k * bw;
+    out += `<line class="axis" x1="${x}" x2="${x}" y1="${Tp + ph}" y2="${Tp + ph + 4}"></line>`;
+    out += `<text class="tick" x="${x}" y="${Tp + ph + 16}" text-anchor="middle">${parseBin(labels[k]).lo}</text>`;
+  });
+  out += `<text class="axis-title" x="${L + pw / 2}" y="${H - 6}" text-anchor="middle">arousal answer, bins ${binW} wide (end bins are open)</text>`;
+  const hx = L + hi * bw;
+  const ax = L + (hi + 1.25) * bw;
+  out += `<line class="lead" x1="${hx + bw - 3}" y1="${y(counts[hi]) + 2}" x2="${ax - 4}" y2="${Tp + 22}"></line>`;
+  out += `<text class="lbl" x="${ax}" y="${Tp + 16}">${T.arousalEq50} of answers</text>`;
+  out += `<text class="lbl" x="${ax}" y="${Tp + 32}">are exactly 50</text>`;
+  el.innerHTML = svgWrap(W, H, "Histogram of arousal answers, 21 bins. The bin with 50 is highlighted.", out);
+}
+
+function drawHeatmap(el) {
+  const grid = DATA.jointCounts;
+  const ae = DATA.arousalEdges, ve = DATA.valenceEdges;
+  const W = 460, H = 336, L = 52, R = 14, Tp = 14, B = 58;
+  const pw = W - L - R, ph = H - Tp - B;
+  const px = (v) => L + ((v - ve[0]) / (ve[ve.length - 1] - ve[0])) * pw;
+  const py = (a) => Tp + ph - ((a - ae[0]) / (ae[ae.length - 1] - ae[0])) * ph;
+  const max = maxCell;
+  let out = "";
+  for (let i = 0; i < 10; i++) {
+    for (let j = 0; j < 10; j++) {
+      const c = grid[i][j];
+      const x0 = px(ve[j]), x1 = px(ve[j + 1]), y1 = py(ae[i + 1]), y0 = py(ae[i]);
+      const geom = `x="${x0}" y="${y1}" width="${x1 - x0}" height="${y0 - y1}"`;
+      const title = `arousal ${ae[i]} to ${ae[i + 1]}, valence ${ve[j]} to ${ve[j + 1]}: ` +
+        (c === null ? "hidden (fewer than 10 events or people)" : `${fmtInt(c)} events`);
+      if (c === null) {
+        out += `<rect ${geom} class="cell-hidden" fill="url(#hatch-hidden)"><title>${esc(title)}</title></rect>`;
+      } else {
+        const p = 6 + 94 * Math.sqrt(c / max);
+        out += `<rect ${geom} class="cell" style="fill: color-mix(in srgb, var(--accent) ${p.toFixed(1)}%, var(--surface))"><title>${esc(title)}</title></rect>`;
+      }
+    }
+  }
+  for (let j = 0; j <= 10; j++) {
+    out += `<text class="tick" x="${px(ve[j])}" y="${Tp + ph + 16}" text-anchor="middle">${Math.round(ve[j])}</text>`;
+  }
+  for (let i = 0; i <= 10; i++) {
+    out += `<text class="tick" x="${L - 6}" y="${py(ae[i]) + 4}" text-anchor="end">${Math.round(ae[i])}</text>`;
+  }
+  out += `<text class="axis-title" x="${L + pw / 2}" y="${H - 6}" text-anchor="middle">valence answer (0 to 100)</text>`;
+  out += `<text class="axis-title" transform="translate(14 ${Tp + ph / 2}) rotate(-90)" text-anchor="middle">arousal answer (0 to 100)</text>`;
+  out += `<rect x="${px(40)}" y="${py(60)}" width="${px(60) - px(40)}" height="${py(40) - py(60)}" class="cut"></rect>`;
+  out += labelBox(px(60) + 6, py(60) + 16, "cut: the neutral middle", "start");
+  out += `<line class="classline" x1="${L}" x2="${W - R}" y1="${py(50)}" y2="${py(50)}"></line>`;
+  out += labelBox(L + 6, py(50) - 6, "class line (arousal 50)", "start");
+  el.innerHTML = svgWrap(W, H, "Heatmap of valence against arousal answers, 10 by 10 cells, with the neutral middle cut outlined and a class line at arousal 50.", out);
+}
+
+function drawFunnel(el) {
+  const W = 480, X0 = 8, PW = 464, N = DATA.nRows;
+  const X = (v) => X0 + (v / N) * PW;
+  const rows = [
+    { t: "Usable events", s: `${T.nRows} events`, kept: N, rem: null, cls: "bar" },
+    { t: "Remove the neutral middle (valence and arousal both 40 to 60)", s: `minus ${T.nRowsInMiddle}, so ${T.nAfterMiddle} left`, kept: afterMiddle, rem: [afterMiddle, N], cls: "bar" },
+    { t: "Remove the remaining answers of exactly 50 on arousal", s: `minus ${T.nRemovedExact50}, so ${T.nRowsAfterCut} left`, kept: DATA.nRowsAfterCut, rem: [DATA.nRowsAfterCut, afterMiddle], cls: "bar" },
+    { t: "Training pool", s: `${T.nRowsAfterCut} rows`, kept: DATA.nRowsAfterCut, rem: null, cls: "bar-hi" },
+  ];
+  let y = 6, out = "";
+  rows.forEach((r) => {
+    const lines = wrapText(r.t, 58);
+    lines.forEach((ln, k) => { out += `<text x="${X0}" y="${y + 14 + k * 18}" class="lbl">${esc(ln)}</text>`; });
+    const sy = y + 14 + lines.length * 18 + 2;
+    out += `<text x="${X0}" y="${sy}" class="sub">${esc(r.s)}</text>`;
+    const by = sy + 8;
+    out += `<rect x="${X0}" y="${by}" width="${X(r.kept) - X0}" height="22" class="${r.cls}"><title>${esc(r.s)}</title></rect>`;
+    if (r.rem) {
+      out += `<rect x="${X(r.rem[0])}" y="${by}" width="${X(r.rem[1]) - X(r.rem[0])}" height="22" fill="url(#hatch-removed)" class="removed"><title>removed</title></rect>`;
+    }
+    y = by + 22 + 22;
+  });
+  el.innerHTML = svgWrap(W, y, "Funnel from 17,418 usable events to a training pool of 11,869 rows, drawn to scale.", out);
+}
+
+function drawStack(el, segs, total, label) {
+  const W = 480, L = 6, pw = W - 12;
+  let x = L, out = "";
+  segs.forEach((s) => {
+    const w = (s.v / total) * pw;
+    out += `<rect x="${x}" y="6" width="${w}" height="34" class="${s.cls}"><title>${esc(s.name)}: ${fmtInt(s.v)} events (${pct(s.v / total, 1)})</title></rect>`;
+    x += w;
+  });
+  el.innerHTML = svgWrap(W, 46, label, out);
+}
+
+function drawTimeline(el) {
+  const W = 480, H = 242, L = 124, R = 18, sMin = -150, sMax = 210;
+  const sx = (s) => L + ((s - sMin) / (sMax - sMin)) * (W - L - R);
+  const rows = [
+    { name: "_all", note: "whole window", a: -150, b: 150, cls: "bar" },
+    { name: "_pre", note: "before the report", a: -150, b: 0, cls: "bar-hi" },
+    { name: "_post", note: "after the report", a: 0, b: 150, cls: "cat-hr" },
+    { name: "_early", note: "first minute", a: -150, b: -90, cls: "cat-ppg" },
+  ];
+  const top = 40, rowH = 36, bottom = top + rows.length * rowH;
+  let out = "";
+  [-150, -90, 0, 90, 150].forEach((s) => {
+    out += `<line class="axis" x1="${sx(s)}" x2="${sx(s)}" y1="${bottom}" y2="${bottom + 4}"></line>`;
+    out += `<text class="tick" x="${sx(s)}" y="${bottom + 16}" text-anchor="middle">${s > 0 ? "+" + s : s}</text>`;
+  });
+  out += `<line class="axis" x1="${L}" x2="${W - R}" y1="${bottom}" y2="${bottom}"></line>`;
+  rows.forEach((r, i) => {
+    const y0 = top + i * rowH;
+    out += `<text x="10" y="${y0 + 10}" class="feat" style="fill: var(--fg)">${r.name}</text>`;
+    out += `<text x="10" y="${y0 + 26}" class="sub">${r.note}</text>`;
+    out += `<rect x="${sx(r.a)}" y="${y0 + 4}" width="${sx(r.b) - sx(r.a)}" height="18" class="${r.cls}"><title>${r.name}: ${r.a} to +${r.b} s</title></rect>`;
+  });
+  out += `<line class="vline" x1="${sx(0)}" x2="${sx(0)}" y1="${top - 4}" y2="${bottom}"></line>`;
+  out += `<line class="vline-dash" x1="${sx(150)}" x2="${sx(150)}" y1="${top - 4}" y2="${bottom}"></line>`;
+  out += `<line class="vline-warn" x1="${sx(surveyStart)}" x2="${sx(surveyStart)}" y1="${top - 4}" y2="${bottom}"></line>`;
+  out += `<text class="lbl" x="${sx(0) + 4}" y="${top - 10}" text-anchor="start">report moment</text>`;
+  out += `<text class="lbl" x="${sx(surveyStart) - 2}" y="${top - 24}" text-anchor="end" style="fill: var(--warn)">survey usually starts here (about +${T.surveyStart} s)</text>`;
+  out += `<text class="tick-warn" x="${sx(surveyStart)}" y="${bottom + 16}" text-anchor="middle">+${T.surveyStart}</text>`;
+  out += `<text class="axis-title" x="${(L + W - R) / 2}" y="${H - 4}" text-anchor="middle">seconds from the report moment (0 s)</text>`;
+  el.innerHTML = svgWrap(W, H, "Timeline of the window parts _all, _pre, _post and _early, with the report moment, the window end and the survey start.", out);
+}
+
+function drawAuc(el, items, label) {
+  const W = 480, rowH = 22, top = 34;
+  const plotL = 190, plotR = 420, valX = 432;
+  const sx = (a) => plotL + ((a - 0.4) / 0.3) * (plotR - plotL);
+  const H = top + items.length * rowH + 44;
+  const x50 = sx(0.5);
+  const bottom = top + items.length * rowH;
+  let out = "";
+  for (let k = 0; k <= 6; k++) {
+    const v = 0.4 + k * 0.05;
+    out += `<line class="grid" x1="${sx(v)}" x2="${sx(v)}" y1="${top - 4}" y2="${bottom}"></line>`;
+    out += `<text class="tick" x="${sx(v)}" y="${bottom + 16}" text-anchor="middle">${v.toFixed(2)}</text>`;
+  }
+  items.forEach((it, i) => {
+    const y = top + i * rowH;
+    const xa = sx(it.auc);
+    const x = Math.min(x50, xa), w = Math.abs(xa - x50);
+    out += `<text class="feat" x="${plotL - 10}" y="${y + 15}" text-anchor="end">${esc(it.feature)}</text>`;
+    out += `<rect x="${x}" y="${y + 4}" width="${w}" height="${rowH - 8}" class="cat-${family(it.feature)}"><title>${esc(it.feature)}: AUC ${it.auc.toFixed(4)}</title></rect>`;
+    out += `<text class="val" x="${valX}" y="${y + 15}">${it.auc.toFixed(2)}</text>`;
+  });
+  out += `<line class="axis" x1="${plotL}" x2="${plotR}" y1="${bottom}" y2="${bottom}"></line>`;
+  out += `<line class="coin" x1="${x50}" x2="${x50}" y1="${top - 4}" y2="${bottom}"></line>`;
+  out += `<text class="lbl" x="${x50}" y="${top - 12}" text-anchor="middle">coin flip (0.50)</text>`;
+  out += `<text class="axis-title" x="${(plotL + plotR) / 2}" y="${H - 4}" text-anchor="middle">AUC for one feature</text>`;
+  el.innerHTML = svgWrap(W, H, label, out);
+}
+
+function drawFlow(el) {
+  const steps = [
+    { t: "Assign people to parts", d: `${T.nGroupId} people → train / validation / test, by person.` },
+    { t: "Apply the cut inside each part", d: "Drop the middle and the exact 50s. Keep an uncut copy of the test part for the realistic score." },
+    { t: "Fit preprocessing on train only", d: "Median imputation, scaling, and per-person baselines computed from each person's own sensor data, never from labels." },
+    { t: "Choose the model and the decision threshold on validation.", d: "" },
+    { t: "Score the test part once, at the end.", d: "Two scores: cut test set (the instructor's metric) and full test set, middle labelled by the 50 line (what the app will face)." },
+  ];
+  const W = 480;
+  let y = 6, prevCy = null, out = "";
+  steps.forEach((s, i) => {
+    const dl = s.d ? wrapText(s.d, 56) : [];
+    const h = 12 + 22 + dl.length * 18 + 10;
+    const cy = y + 22;
+    if (prevCy !== null) {
+      out += `<line class="axis" x1="22" x2="22" y1="${prevCy + 13}" y2="${cy - 13}"></line>`;
+    }
+    out += `<rect x="40" y="${y}" width="430" height="${h}" rx="4" class="step-box"></rect>`;
+    out += `<circle cx="22" cy="${cy}" r="13" class="step-num-bg"></circle>`;
+    out += `<text x="22" y="${cy + 4}" text-anchor="middle" class="step-num">${i + 1}</text>`;
+    out += `<text x="56" y="${y + 24}" class="step-t">${esc(s.t)}</text>`;
+    dl.forEach((ln, k) => { out += `<text x="56" y="${y + 46 + k * 18}" class="step-d">${esc(ln)}</text>`; });
+    prevCy = cy;
+    y += h + 16;
+  });
+  el.innerHTML = svgWrap(W, y - 10, "Five steps in order: assign people to parts, apply the cut, fit preprocessing on train, choose the model on validation, score the test part once.", out);
+}
+
+function drawDots(el, groups, label) {
+  const total = groups.reduce((s, g) => s + g.n, 0);
+  const cols = 16, gap = 16, r = 5.5;
+  const rowsN = Math.ceil(total / cols);
+  const W = cols * gap + 8, H = rowsN * gap + 8;
+  const seq = [];
+  groups.forEach((g) => { for (let i = 0; i < g.n; i++) seq.push(g.cls); });
+  let s = 20240415;
+  for (let i = seq.length - 1; i > 0; i--) {
+    s = (s * 48271) % 2147483647;
+    const j = s % (i + 1);
+    [seq[i], seq[j]] = [seq[j], seq[i]];
+  }
+  let out = "";
+  seq.forEach((cls, k) => {
+    const cx = 4 + (k % cols) * gap + gap / 2;
+    const cy = 4 + Math.floor(k / cols) * gap + gap / 2;
+    out += `<circle cx="${cx}" cy="${cy}" r="${r}" class="${cls}"></circle>`;
+  });
+  el.innerHTML = svgWrap(W, H, label, out);
+}
+
+/* ---------- handoff text and state ---------- */
+const KEY_DEC = "uniml-step4-decisions";
+const KEY_CHK = "uniml-step4-checklist";
+const state = { choices: {}, notes: {} };
+DECISIONS.forEach((d) => { state.choices[`d${d.n}`] = d.opts.find((o) => o.k === d.rec).k; state.notes[`d${d.n}`] = ""; });
+
+function readJSON(key) {
+  try { return JSON.parse(localStorage.getItem(key) || "null"); } catch (e) { return null; }
+}
+function writeJSON(key, value) {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* storage blocked: the page still works */ }
+}
+
+function handoffText() {
+  const lines = ["UniML Step 4 decisions (Maciej, 15.11.2026), from review/step4-review.html:"];
+  const notes = [];
+  DECISIONS.forEach((d) => {
+    const key = `d${d.n}`;
+    const chosen = d.opts.find((o) => o.k === state.choices[key]) || d.opts.find((o) => o.k === d.rec);
+    lines.push(`D${d.n} ${d.short}: ${chosen.k.toUpperCase()} — ${chosen.hand}`);
+    const note = (state.notes[key] || "").replace(/\s+/g, " ").trim();
+    if (note) notes.push(`D${d.n}: ${note}`);
+  });
+  if (notes.length) lines.push(`Notes: ${notes.join(" ; ")}`);
+  lines.push("Also: train with vs without the cut on the same folds.");
+  lines.push("Start Step 4 by these decisions: write cells/04 and the safe_ml functions, then tell me which cell to run. The split report must show people per part with zero overlap, events per part before and after the cut, high-arousal share per part and source share per part (per fold for option B).");
+  return lines.join("\n");
+}
+function updateHandoff() {
+  document.getElementById("handoff").value = handoffText();
+}
+
+/* ---------- build the page ---------- */
+(function renderDecisions() {
+  const root = document.getElementById("decisions");
+  root.innerHTML = DECISIONS.map((d) => {
+    const opts = d.opts.map((o) => {
+      const id = `d${d.n}-${o.k}`;
+      const recChip = o.k === d.rec ? ' <span class="chip chip-rec">Recommended</span>' : "";
+      return `<label class="opt" for="${id}">` +
+        `<input type="radio" id="${id}" name="d${d.n}" value="${o.k}"${o.k === d.rec ? " checked" : ""}>` +
+        `<span><span class="opt-label">${o.k.toUpperCase()}: ${o.label}</span>${recChip}` +
+        `<span class="opt-cons">${o.cons}</span></span></label>`;
+    }).join("");
+    return `<fieldset class="decision" id="decision-d${d.n}">` +
+      `<legend><span class="dnum">D${d.n}</span>${d.title}</legend>` +
+      `<p class="dq">${d.q}</p>` +
+      `<div class="opts">${opts}</div>` +
+      `<p class="why"><strong>Why.</strong> ${d.why}</p>` +
+      `<div class="note"><label for="note-d${d.n}">Note (optional)</label>` +
+      `<textarea id="note-d${d.n}" rows="2"></textarea></div>` +
+      `</fieldset>`;
+  }).join("");
+})();
+document.querySelectorAll("[data-t]").forEach((el) => {
+  el.textContent = Object.prototype.hasOwnProperty.call(T, el.dataset.t) ? T[el.dataset.t] : "?";
+});
+
+drawHistogram(document.getElementById("chart-hist"));
+drawHeatmap(document.getElementById("chart-heat"));
+drawFunnel(document.getElementById("chart-funnel"));
+drawStack(document.getElementById("chart-class"), [
+  { name: "high arousal (class 1)", v: DATA.nHigh1AfterCut, cls: "cls-high" },
+  { name: "low arousal (class 0)", v: DATA.nHigh0AfterCut, cls: "cls-low" },
+], DATA.nRowsAfterCut, "Training pool split by class: high arousal 72.1 percent, low arousal 27.9 percent.");
+document.getElementById("legend-class").innerHTML =
+  `<li><span class="sw cls-high"></span>high arousal (class 1): ${T.nHigh1} (${T.shareHigh1})</li>` +
+  `<li><span class="sw cls-low"></span>low arousal (class 0): ${T.nHigh0} (${T.shareHigh0})</li>`;
+drawStack(document.getElementById("chart-source"), [
+  { name: "SCHEDULED", v: srcCount.SCHEDULED, cls: "src-sched" },
+  { name: "ML_MODEL", v: srcCount.ML_MODEL, cls: "src-ml" },
+  { name: "SELF_TRIGGERED", v: srcCount.SELF_TRIGGERED, cls: "src-self" },
+], DATA.nRowsAfterCut, "Training pool split by survey trigger: SCHEDULED, ML_MODEL and SELF_TRIGGERED.");
+document.getElementById("legend-source").innerHTML =
+  `<li><span class="sw src-sched"></span>SCHEDULED: ${T.nSched} (${T.shSched})</li>` +
+  `<li><span class="sw src-ml"></span>ML_MODEL: ${T.nML} (${T.shML})</li>` +
+  `<li><span class="sw src-self"></span>SELF_TRIGGERED: ${T.nSelf} (${T.shSelf})</li>`;
+drawTimeline(document.getElementById("chart-timeline"));
+drawAuc(document.getElementById("chart-auc-all"), DATA.topAucAll, "Bar chart of the top 12 single features by AUC on the whole window; all bars are motion features.");
+drawAuc(document.getElementById("chart-auc-pre"), DATA.topAucPre, "Bar chart of the top 12 single features by AUC before the report only.");
+drawFlow(document.getElementById("chart-flow"));
+drawDots(document.getElementById("dots-a"), [
+  { n: trainA, cls: "part-train" }, { n: valA, cls: "part-val" }, { n: testA, cls: "part-test" },
+], `Option A: ${trainA} train, ${valA} validation and ${testA} test people, one dot each.`);
+drawDots(document.getElementById("dots-b"), [
+  { n: testB, cls: "part-test" },
+  ...foldSizes.map((n, i) => ({ n, cls: `fold-${i + 1}` })),
+], `Option B: ${testB} test people and 5 folds of ${foldSizes.join(", ")} people, one dot each.`);
+
+/* ---------- restore state ---------- */
+const savedDec = readJSON(KEY_DEC);
+if (savedDec && typeof savedDec === "object") {
+  DECISIONS.forEach((d) => {
+    const key = `d${d.n}`;
+    if (savedDec.choices && d.opts.some((o) => o.k === savedDec.choices[key])) state.choices[key] = savedDec.choices[key];
+    if (savedDec.notes && typeof savedDec.notes[key] === "string") state.notes[key] = savedDec.notes[key];
+  });
+}
+DECISIONS.forEach((d) => {
+  const key = `d${d.n}`;
+  document.getElementById(`${key}-${state.choices[key]}`).checked = true;
+  document.getElementById(`note-${key}`).value = state.notes[key];
+});
+const savedChk = readJSON(KEY_CHK) || {};
+document.querySelectorAll('input[type="checkbox"]').forEach((cb) => {
+  cb.checked = savedChk[cb.id] === true;
+  cb.addEventListener("change", () => {
+    savedChk[cb.id] = cb.checked;
+    writeJSON(KEY_CHK, savedChk);
+  });
+});
+updateHandoff();
+
+/* ---------- events ---------- */
+document.addEventListener("change", (e) => {
+  const t = e.target;
+  if (t.matches('input[type="radio"]')) {
+    state.choices[t.name] = t.value;
+    writeJSON(KEY_DEC, state);
+    updateHandoff();
+  }
+});
+document.addEventListener("input", (e) => {
+  const t = e.target;
+  if (t.tagName === "TEXTAREA" && t.id.startsWith("note-")) {
+    state.notes[t.id.slice(5)] = t.value;
+    writeJSON(KEY_DEC, state);
+    updateHandoff();
+  }
+});
+document.getElementById("copy-btn").addEventListener("click", async () => {
+  const box = document.getElementById("handoff");
+  const status = document.getElementById("copy-status");
+  try {
+    await navigator.clipboard.writeText(box.value);
+    status.textContent = "Copied";
+  } catch (err) {
+    box.focus();
+    box.select();
+    let ok = false;
+    try { ok = document.execCommand("copy"); } catch (e2) { ok = false; }
+    status.textContent = ok ? "Copied" : "Select the text and copy it";
+  }
+});
+</script>

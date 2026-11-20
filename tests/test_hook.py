@@ -4,8 +4,10 @@ The hook runs as a subprocess against a SYNTHETIC project in tmp_path. Exit 0 is
 allowed, exit 2 is blocked. Nothing under data/, notebooks/ or the external drive
 is read or listed: those paths appear only as strings in the hook payloads.
 """
+import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -414,3 +416,112 @@ PROBE = [
 def test_probe_matrix(root, expected, tool, tool_input):
     proc = run_hook(root, tool, tool_input, PROBE_FILES)
     assert proc.returncode == expected, proc.stderr
+
+
+# The notebook runner (src/nb_tool.py): one exact command from the project root, allowed only while
+# the file has the hash pinned in the hook. The real hook takes no override, so each test runs a copy
+# of it whose NB_TOOL_SHA256 line is rewritten to the pin under test.
+NB_TOOL_SRC = 'NOTEBOOK = "notebooks/01_privacy_safe_pipeline.ipynb"\nprint("runner")\n'  # mentions notebooks/, as the real one does
+NB_TOOL_SYNC = "uv run python -I src/nb_tool.py sync"
+NB_TOOL_RUN = "uv run python -I src/nb_tool.py run --tags step4"
+
+
+def run_pinned_hook(root, command, pin, cwd=None):
+    text = HOOK.read_text()
+    pinned, count = re.subn(r'^NB_TOOL_SHA256 = "[^"]*"', f'NB_TOOL_SHA256 = "{pin}"', text, flags=re.M)
+    assert count == 1, "NB_TOOL_SHA256 line not found in the hook"
+    copy = root / ".claude" / "hooks" / "block_data_access.py"
+    copy.parent.mkdir(parents=True, exist_ok=True)
+    copy.write_text(pinned)
+    event = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(cwd or root)}
+    env = {**os.environ, "CLAUDE_PROJECT_DIR": str(root)}
+    return subprocess.run(
+        [sys.executable, str(copy)],
+        input=json.dumps(event), capture_output=True, text=True, env=env, timeout=30,
+    )
+
+
+@pytest.fixture
+def runner(root):
+    """Write the synthetic src/nb_tool.py and return its pin (sha256 of the text)."""
+    (root / "src" / "nb_tool.py").write_text(NB_TOOL_SRC)
+    return hashlib.sha256(NB_TOOL_SRC.encode()).hexdigest()
+
+
+@pytest.mark.parametrize("command", [
+    NB_TOOL_SYNC,
+    NB_TOOL_RUN,
+    "uv run python -I src/nb_tool.py run --tags setup,step4 --timeout 600",
+])
+def test_runner_allowed_with_the_pin(root, runner, command):
+    proc = run_pinned_hook(root, command, pin=runner)
+    assert proc.returncode == ALLOWED, proc.stderr
+
+
+def test_runner_without_isolation_is_blocked_even_with_the_pin(root, runner):
+    # The old form (no -I) is not the allowlisted command; it falls through to the script checks.
+    proc = run_pinned_hook(root, "uv run python src/nb_tool.py sync", pin=runner)
+    assert proc.returncode == BLOCKED, proc.stderr
+    assert "BLOCKED by privacy guard" in proc.stderr
+
+
+def test_runner_blocked_with_a_wrong_pin(root, runner):
+    proc = run_pinned_hook(root, NB_TOOL_SYNC, pin="0" * 64)
+    assert proc.returncode == BLOCKED, proc.stderr
+    assert "changed since Maciej pinned it" in proc.stderr
+
+
+def test_runner_blocked_when_the_file_changed_after_the_pin(root, runner):
+    (root / "src" / "nb_tool.py").write_text(NB_TOOL_SRC + "# edited after the pin\n")
+    proc = run_pinned_hook(root, NB_TOOL_RUN, pin=runner)
+    assert proc.returncode == BLOCKED, proc.stderr
+    assert "changed since Maciej pinned it" in proc.stderr
+
+
+@pytest.mark.parametrize("command", [
+    pytest.param("uv run python -I src/nb_tool.py run --tags step4 --allow-drive", id="allow-drive"),
+    pytest.param("uv run python -I src/nb_tool.py run --tags step4 --root x", id="root-flag"),
+    pytest.param("uv run python -I src/nb_tool.py sync; cat x", id="semicolon"),
+    pytest.param("uv run python -I src/nb_tool.py sync | cat", id="pipe"),
+    pytest.param("uv run python -I src/nb_tool.py sync > out", id="redirect"),
+    pytest.param("uv run python -I src/nb_tool.py sync && ls notebooks/", id="and-notebooks"),
+    pytest.param("uv run python -I src/other.py sync", id="other-script-name"),
+    pytest.param("uv run python -I src/nb_tool.py -I sync", id="flag-after-script"),
+])
+def test_runner_variants_are_blocked_even_with_the_pin(root, runner, command):
+    (root / "src" / "other.py").write_text(NB_TOOL_SRC)
+    proc = run_pinned_hook(root, command, pin=runner)
+    assert proc.returncode == BLOCKED, proc.stderr
+    assert "BLOCKED by privacy guard" in proc.stderr
+
+
+def test_runner_blocked_outside_the_project_root(root, runner):
+    proc = run_pinned_hook(root, NB_TOOL_SYNC, pin=runner, cwd=root / "src")
+    assert proc.returncode == BLOCKED, proc.stderr
+    assert "BLOCKED by privacy guard" in proc.stderr
+
+
+def test_real_hook_rejects_a_runner_that_is_not_the_pinned_one(root):
+    proc = run_hook(root, "Bash", {"command": NB_TOOL_SYNC}, {"src/nb_tool.py": NB_TOOL_SRC})
+    assert proc.returncode == BLOCKED, proc.stderr
+    assert "changed since Maciej pinned it" in proc.stderr
+
+
+REAL_PROJECT = HOOK.parent.parent.parent
+
+
+def test_real_pin_matches_the_runner_file():
+    # Fails after any edit to src/nb_tool.py until Maciej re-pins NB_TOOL_SHA256 in the hook.
+    pin = re.search(r'^NB_TOOL_SHA256 = "([0-9a-f]{64})"', HOOK.read_text(), flags=re.M).group(1)
+    assert hashlib.sha256((REAL_PROJECT / "src" / "nb_tool.py").read_bytes()).hexdigest() == pin
+
+
+def test_real_hook_allows_the_pinned_runner_from_the_project_root():
+    # Only the hook is run here (it reads src/nb_tool.py and the command text); the runner itself is not.
+    event = {"tool_name": "Bash", "tool_input": {"command": NB_TOOL_SYNC}, "cwd": str(REAL_PROJECT)}
+    env = {**os.environ, "CLAUDE_PROJECT_DIR": str(REAL_PROJECT)}
+    proc = subprocess.run(
+        [sys.executable, str(HOOK)],
+        input=json.dumps(event), capture_output=True, text=True, env=env, timeout=30,
+    )
+    assert proc.returncode == ALLOWED, proc.stderr

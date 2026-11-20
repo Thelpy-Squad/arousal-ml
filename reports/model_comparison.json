@@ -1,0 +1,137 @@
+{
+  "rule": "Best candidate per family by mean balanced accuracy (errored candidates skipped, ties to the first); the family whose best is highest is the best, the families whose best lies within one standard error of it (its fold std over the square root of the number of scored folds) are eligible, and the eligible family with the smallest model (size_kb) is chosen, ties to the higher mean.",
+  "se": 0.011135618527948952,
+  "best": {
+    "family": "logistic_regression",
+    "candidate": "l1 C=0.1"
+  },
+  "chosen": {
+    "family": "logistic_regression",
+    "candidate": "l1 C=0.1",
+    "threshold": 0.52,
+    "balanced_accuracy": 0.6115,
+    "size_kb": 14.4
+  },
+  "family_best": {
+    "logistic_regression": {
+      "candidate": "l1 C=0.1",
+      "balanced_accuracy": {
+        "mean": 0.6115,
+        "std": 0.0249,
+        "per_fold": [
+          0.6469,
+          0.6269,
+          0.5886,
+          0.5912,
+          0.6037
+        ]
+      },
+      "f1_class1": 0.6793,
+      "roc_auc": 0.6499,
+      "threshold": 0.52,
+      "size_kb": 14.4,
+      "latency_ms": 3.573,
+      "fp_high_motion": 0.7082,
+      "fp_low_motion": 0.2891,
+      "scheduled_balanced_accuracy": 0.6066,
+      "realistic_balanced_accuracy": 0.6036,
+      "eligible": true
+    },
+    "random_forest": {
+      "candidate": "depth=6 leaf=50 feat=0.3",
+      "balanced_accuracy": {
+        "mean": 0.6021,
+        "std": 0.0161,
+        "per_fold": [
+          0.6271,
+          0.5979,
+          0.6077,
+          0.5919,
+          0.586
+        ]
+      },
+      "f1_class1": 0.7091,
+      "roc_auc": 0.6355,
+      "threshold": 0.51,
+      "size_kb": 1707.7,
+      "latency_ms": 36.436,
+      "fp_high_motion": 0.902,
+      "fp_low_motion": 0.335,
+      "scheduled_balanced_accuracy": 0.6037,
+      "realistic_balanced_accuracy": 0.5982,
+      "eligible": true
+    },
+    "hist_gradient_boosting": {
+      "candidate": "lr=0.03 leaves=7 leaf=20 l2=1",
+      "balanced_accuracy": {
+        "mean": 0.6028,
+        "std": 0.0216,
+        "per_fold": [
+          0.6381,
+          0.6,
+          0.6047,
+          0.588,
+          0.5832
+        ]
+      },
+      "f1_class1": 0.6937,
+      "roc_auc": 0.6384,
+      "threshold": 0.52,
+      "size_kb": 443.9,
+      "latency_ms": 4.897,
+      "fp_high_motion": 0.8306,
+      "fp_low_motion": 0.3149,
+      "scheduled_balanced_accuracy": 0.6032,
+      "realistic_balanced_accuracy": 0.5982,
+      "eligible": true
+    },
+    "small_mlp": {
+      "candidate": "h=128-64 alpha=1",
+      "balanced_accuracy": {
+        "mean": 0.6017,
+        "std": 0.0308,
+        "per_fold": [
+          0.6546,
+          0.6015,
+          0.589,
+          0.5858,
+          0.5776
+        ]
+      },
+      "f1_class1": 0.7062,
+      "roc_auc": 0.6415,
+      "threshold": 0.71,
+      "size_kb": 480.5,
+      "latency_ms": 3.514,
+      "fp_high_motion": 0.7306,
+      "fp_low_motion": 0.3697,
+      "scheduled_balanced_accuracy": 0.6001,
+      "realistic_balanced_accuracy": 0.5951,
+      "eligible": true
+    },
+    "rbf_svm": {
+      "candidate": "C=3 gamma=0.003",
+      "balanced_accuracy": {
+        "mean": 0.606,
+        "std": 0.0293,
+        "per_fold": [
+          0.6535,
+          0.6128,
+          0.5949,
+          0.5901,
+          0.5787
+        ]
+      },
+      "f1_class1": 0.6942,
+      "roc_auc": 0.6444,
+      "threshold": 0.72,
+      "size_kb": 4653.7,
+      "latency_ms": 4.554,
+      "fp_high_motion": 0.7755,
+      "fp_low_motion": 0.3207,
+      "scheduled_balanced_accuracy": 0.6043,
+      "realistic_balanced_accuracy": 0.5981,
+      "eligible": true
+    }
+  }
+}

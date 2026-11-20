@@ -1,0 +1,11 @@
+{
+  "family": "logistic_regression",
+  "candidate": "l1 C=0.1",
+  "feature_set": "pre_d3",
+  "n_features": 87,
+  "hr_excess": true,
+  "threshold": 0.52,
+  "n_train_rows": 9859,
+  "n_train_people": 130,
+  "size_kb": 13.8
+}

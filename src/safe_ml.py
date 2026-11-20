@@ -21,15 +21,19 @@ import datetime
 import enum
 import hashlib
 import inspect
+import io
 import json
 import multiprocessing
 import os
 import pickle
+import platform
 import random
 import re
 import sys
+import tempfile
 import time
 import types
+import zipfile
 from collections import Counter, defaultdict
 from concurrent.futures import ProcessPoolExecutor
 from concurrent.futures.process import BrokenProcessPool
@@ -37,6 +41,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from sklearn.base import BaseEstimator, TransformerMixin
 
 import sensor_features as sf
 
@@ -185,12 +190,26 @@ def target_report(df: pd.DataFrame, target: str) -> dict:
     return rep
 
 
-def save_report(obj: dict, name: str) -> Path:
-    """Write an aggregate report to reports/<name>.json (the folder Claude may read)."""
-    REPORTS.mkdir(exist_ok=True)
-    path = REPORTS / f"{name}.json"
-    path.write_text(json.dumps(obj, indent=2, ensure_ascii=False, default=str))
+def _write_atomic(path: Path, text: str) -> Path:
+    """Write text to path through a temp file in the same folder, then os.replace. A failed or interrupted
+    write leaves the old file whole and no temp file behind."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(text)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
     return path
+
+
+def save_report(obj: dict, name: str) -> Path:
+    """Write an aggregate report to reports/<name>.json (the folder Claude may read). Atomic (_write_atomic)."""
+    return _write_atomic(REPORTS / f"{name}.json", json.dumps(obj, indent=2, ensure_ascii=False, default=str))
 
 
 # ---------------------------------------------------------------------------
@@ -821,6 +840,14 @@ def _safe_round(x):
 def _ratio(num: int, den: int):
     """num / den, suppressed when the denominator is below K."""
     return _safe_round(num / den) if den >= K else _suppressed()
+
+
+def _rate_k(num: int, den: int):
+    """num / den for a rate that reveals counts: suppressed when den is below K, when num is in 1..K-1, or when
+    den - num is in 1..K-1 (a small count of rows that fired, or of rows that did not). A rate of 0 or 1 is shown."""
+    if den < K or 0 < num < K or 0 < den - num < K:
+        return _suppressed()
+    return _safe_round(num / den)
 
 
 def _num(v):
@@ -2240,3 +2267,1360 @@ def feature_quality_report(features_path) -> dict:
             "hrm_columns": _hrm_block(df, person), "pressure_columns": _pressure_block(df, person),
             "features": features, "top_auc": top, "auc_by_source": by_source,
             "exertion": _exertion_block(df, cut, person)}
+
+
+# ---------------------------------------------------------------------------
+# 12. Step 4: person split and the cross-validated pipeline check
+# ---------------------------------------------------------------------------
+# The split table (group_id -> part) holds person ids: the caller keeps it under data/ and never puts
+# it in reports/. Every other output is a count, a share or a metric over at least K rows, or a frame
+# that stays in the kernel. Nothing prints. The test part is read by the caller once, at the end.
+_CUT = (40, 60)  # the cut of make_labels: arousal and valence (square), or arousal alone
+_HRM_DROPPED = ("hrm_v2_", "hrm_v3_", "hrm_v4_")  # v1 is heart rate; v3 repeats it; v2 and v4 are zero
+_CUT_COLUMNS = ("cut_square", "cut_arousal")  # made from arousal and valence: never features
+_STRICT_SENSORS = ("ACC", "GYR", "HRM", "HRM_RAW")  # a missing one is poor coverage; GRAV, PRESSURE
+                                                     # and LIGHT are not counted when missing
+_TEST = "test"
+_SCHEDULED = "SCHEDULED"
+_METRICS = ("f1_class1", "balanced_accuracy", "f1_macro", "accuracy", "pr_auc", "roc_auc")
+_THRESHOLDS = np.round(np.arange(1, 100) / 100, 2)  # the D7 search grid: 0.01 .. 0.99, never 0 or 1
+_TUNE_METRICS = ("balanced_accuracy", "f1_macro", "f1_class1")
+_TRAIN_CUTS = ("cut_square", "cut_arousal", None)
+_SORT_KEYS = ("balanced_accuracy", "f1_class1", "pr_auc", "roc_auc")
+_TABLE_COLUMNS = ["model", "f1_class1", "balanced_accuracy", "pr_auc", "roc_auc", "threshold",
+                  "scheduled_f1_class1", "realistic_f1_class1", "fp_rate_high_motion",
+                  "size_kb", "fit_seconds", "latency_ms", "error"]
+_GRID_COLUMNS = ["config", "model", "features", "train_cut", "balanced_accuracy", "f1_class1", "roc_auc",
+                 "pr_auc", "threshold", "scheduled bal. acc", "realistic bal. acc", "arousal-cut bal. acc",
+                 "FP high motion", "FP low motion", "size_kb", "fit_seconds", "latency_ms", "error"]
+_FEATURE_SETS = {"pre": ("pre", False), "pre_d3": ("pre", True), "all": ("all", False), "all_d3": ("all", True)}
+_HR_DEFAULTS = ("hrm_v1_mean_pre", "hrm_v1_mean_early", "ppg_hr_mean_pre", "ppg_rmssd_pre")  # present ones
+_PERSON_BASELINE_PREFIXES = ("hrm_v1_", "ppg_", "motion_", "pressure_", "ped_")
+_CONFIG_KEYS = ("label", "feature_set", "train_cut", "models")
+
+
+def _coverage_fails(df: pd.DataFrame, coverage_min: float) -> dict:
+    """Per sensor, a bool array of the rows that fail its whole-window coverage test (cov_<S>)."""
+    fails = {}
+    for s in _COVERAGE_SENSORS:
+        if f"cov_{s}" not in df.columns:
+            continue
+        cov = df[f"cov_{s}"].astype(float)
+        missing = cov.isna()
+        if f"missing_{s}" in df.columns:
+            missing = missing | (df[f"missing_{s}"].astype(float) == 1)
+        low = ~(cov >= coverage_min)  # NaN is low
+        fails[s] = ((low | missing) if s in _STRICT_SENSORS else (low & ~missing)).to_numpy()
+    return fails
+
+
+def prepare_step4(df: pd.DataFrame, coverage_min: float = 0.8) -> tuple[pd.DataFrame, dict]:
+    """Labels, drops and cut flags for step 4. Returns the kept rows (index reset) and the counts.
+
+    Rows without a label (arousal exactly 50, D5) go first. Then a row is dropped for poor coverage (D4)
+    when a whole-window cov_<S> (S in _COVERAGE_SENSORS) is below coverage_min. A missing sensor (cov NaN
+    or missing_<S> = 1) is poor coverage only for ACC, GYR, HRM and HRM_RAW; for GRAV, PRESSURE and LIGHT
+    a missing sensor is not counted, and a present one is judged by its value. The pre-window coverage
+    (cov_<S>_pre) is a feature, not a filter.
+    dropped_coverage counts the labelled rows that fail. dropped_coverage_by_sensor counts, per sensor,
+    the labelled rows that fail its test, so one row can count for several sensors. rows_in =
+    dropped_label_nan + dropped_coverage + rows_out.
+    cut_square is the square cut (~in_middle); cut_arousal drops arousal in [40, 60] whatever valence.
+    """
+    out = make_labels(df, cut_lo=_CUT[0], cut_hi=_CUT[1])
+    labelled = out["label_high"].notna().to_numpy()
+    fails = _coverage_fails(out, coverage_min)
+    poor = np.zeros(len(out), dtype=bool)
+    for f in fails.values():
+        poor |= f
+    keep = labelled & ~poor
+    counts = {"rows_in": len(out), "dropped_label_nan": int((~labelled).sum()),
+              "dropped_coverage": int((labelled & poor).sum()),
+              "dropped_coverage_by_sensor": {s: _count(int((labelled & f).sum())) for s, f in fails.items()}}
+    out = out.loc[keep].reset_index(drop=True)
+    out["cut_square"] = ~out["in_middle"].astype(bool)
+    out["cut_arousal"] = ~out["arousal"].astype(float).between(*_CUT)
+    counts.update({"rows_out": len(out), "n_groups": int(out["group_id"].nunique())})
+    return out, counts
+
+
+def model_features(columns, segment: str = "pre") -> list[str]:
+    """Feature names for a model: the pre-window set ("pre") or every window ("all").
+
+    HRM columns v2 to v4 are dropped, and so are the cut flags of prepare_step4 (feature_sets does not
+    know them). The input order is kept.
+    """
+    if segment not in ("pre", "all"):
+        raise ValueError(f"segment must be 'pre' or 'all', not {segment!r}")
+    names = feature_sets(columns)["pre_only" if segment == "pre" else "all"]
+    return [c for c in names if not c.startswith(_HRM_DROPPED) and c not in _CUT_COLUMNS]
+
+
+def _cut_rows(df: pd.DataFrame, cut_col: str) -> pd.Series:
+    """Rows in the cut (cut_col True) that have a label."""
+    return df[cut_col].astype(bool) & df["label_high"].notna()
+
+
+def _part_of(df: pd.DataFrame, split: pd.DataFrame) -> pd.Series:
+    """The part of each row of df; NaN for a person the split does not list."""
+    return df["group_id"].map(split.drop_duplicates("group_id").set_index("group_id")["part"])
+
+
+def _fold_parts(split: pd.DataFrame) -> list[str]:
+    """The fold parts of a split, in order of their number."""
+    return sorted({p for p in split["part"] if p.startswith("fold")}, key=lambda p: int(p[4:]))
+
+
+def _fold_names(split: pd.DataFrame) -> list[str]:
+    names = _fold_parts(split)
+    if names != [f"fold{k}" for k in range(len(names))]:
+        raise ValueError("the split must have the parts test, fold0 .. fold<n-1>")
+    return names
+
+
+def make_split(df: pd.DataFrame, test_frac: float = 0.15, n_folds: int = 5, seed: int = 42,
+               cut_col: str = "cut_square") -> pd.DataFrame:
+    """One row per person (group_id), with part "test" or "fold0" .. "fold<n-1>".
+
+    Stratified on label_high of the cut rows and grouped by person (StratifiedGroupKFold). The test part
+    is the first held-out part of round(1 / test_frac) splits. The folds split the other people. A
+    person with no cut rows goes round-robin into the folds, by sorted group_id, never into the test.
+    The split always uses cut_square, whatever cut the training of cv_evaluate uses.
+    """
+    from sklearn.model_selection import StratifiedGroupKFold
+
+    cut = df.loc[_cut_rows(df, cut_col)]
+    if cut.empty:
+        raise ValueError("no rows in the cut: nothing to stratify the split on")
+
+    def held_out(frame, n_splits: int) -> list:
+        X = np.zeros((len(frame), 1))
+        y = frame["label_high"].astype(int).to_numpy()
+        g = frame["group_id"].to_numpy()
+        cv = StratifiedGroupKFold(n_splits=n_splits, shuffle=True, random_state=seed)
+        return [set(np.unique(g[test])) for _, test in cv.split(X, y, g)]
+
+    test_people = held_out(cut, int(round(1 / test_frac)))[0]
+    rest = cut.loc[~cut["group_id"].isin(test_people)]
+    part = {}
+    for k, people in enumerate(held_out(rest, n_folds)):
+        part.update({g: f"fold{k}" for g in people})
+    part.update({g: _TEST for g in test_people})
+    groups = np.sort(df["group_id"].unique())
+    for i, g in enumerate(p for p in groups if p not in part):  # no cut rows
+        part[g] = f"fold{i % n_folds}"
+    return pd.DataFrame({"group_id": groups, "part": [part[g] for g in groups]})
+
+
+def group_split_report(df: pd.DataFrame, split: pd.DataFrame, cut_col: str = "cut_square") -> dict:
+    """Sizes and class shares per part of a make_split table. Aggregates only, no person id.
+
+    Top level: test, fold0 .. fold<n-1> and cv_total (all folds), each with n_groups, rows_all,
+    rows_after_cut, share_high_after_cut and share_by_source_after_cut. Also n_groups_total,
+    groups_in_two_parts (ids listed more than once; must be 0), groups_unassigned (people of df that the
+    split lacks) and cut_col. A count under K reads "suppressed", and so does a share computed from it.
+    Per source, a count is also hidden when the other counts would reveal it (_guard), and its share
+    with it.
+    """
+    part = _part_of(df, split)
+    cut = _cut_rows(df, cut_col)
+    high_label = df["label_high"] == 1
+    sources = sorted(df["source"].dropna().unique())
+    folds = _fold_parts(split)
+
+    def block(members: list) -> dict:
+        rows = part.isin(members)
+        n_cut = int((rows & cut).sum())
+        counts = {str(src): int((rows & cut & (df["source"] == src)).sum()) for src in sources}
+        shown = _guard(counts, {k: c == 0 or c >= K for k, c in counts.items()})
+        by_source = {k: {"rows": shown[k],
+                         "share": _suppressed() if isinstance(shown[k], str) else _ratio(counts[k], n_cut)}
+                     for k in counts}
+        n_high = int((rows & cut & high_label).sum())
+        return {"n_groups": _count(int(split.loc[split["part"].isin(members), "group_id"].nunique())),
+                "rows_all": _count(int(rows.sum())), "rows_after_cut": _count(n_cut),
+                "share_high_after_cut": (_suppressed() if isinstance(_count(n_high), str)
+                                         else _ratio(n_high, n_cut)),
+                "share_by_source_after_cut": by_source}
+
+    report = {name: block([name]) for name in (_TEST, *folds)}
+    report["cv_total"] = block(folds)
+    report["n_groups_total"] = int(df["group_id"].nunique())
+    report["groups_in_two_parts"] = int((split["group_id"].value_counts() > 1).sum())
+    report["groups_unassigned"] = len(set(df["group_id"]) - set(split["group_id"]))
+    report["cut_col"] = cut_col
+    return report
+
+
+def _scores(y: np.ndarray, proba: np.ndarray, threshold: float) -> dict:
+    """The six metrics at one threshold. roc_auc and pr_auc are None when y has one class."""
+    from sklearn import metrics as m
+
+    if len(y) == 0:
+        return {name: None for name in _METRICS}
+    pred = (proba >= threshold).astype(int)
+    one_class = np.unique(y).size < 2
+    return {"f1_class1": _safe_round(m.f1_score(y, pred, pos_label=1, zero_division=0)),
+            "balanced_accuracy": _safe_round(m.balanced_accuracy_score(y, pred)),
+            "f1_macro": _safe_round(m.f1_score(y, pred, average="macro", zero_division=0)),
+            "accuracy": _safe_round(m.accuracy_score(y, pred)),
+            "pr_auc": None if one_class else _safe_round(m.average_precision_score(y, proba)),
+            "roc_auc": None if one_class else _safe_round(m.roc_auc_score(y, proba))}
+
+
+def _tuned_threshold(y: np.ndarray, proba: np.ndarray, metric: str) -> float:
+    """D7: the threshold on the grid (0.01 .. 0.99) that maximises the tune metric. A tie gives the lower
+    threshold."""
+    from sklearn import metrics as m
+
+    if len(y) == 0:
+        raise ValueError("no cut validation rows to tune the threshold on")
+    scorers = {"balanced_accuracy": lambda p: m.balanced_accuracy_score(y, p),
+               "f1_macro": lambda p: m.f1_score(y, p, average="macro", zero_division=0),
+               "f1_class1": lambda p: m.f1_score(y, p, pos_label=1, zero_division=0)}
+    values = [scorers[metric]((proba >= t).astype(int)) for t in _THRESHOLDS]
+    return float(_THRESHOLDS[int(np.argmax(values))])
+
+
+def _confusion(y: np.ndarray, proba: np.ndarray, threshold: float) -> dict:
+    """[[tn, fp], [fn, tp]]. A cell under K is suppressed, and so is the next-smallest shown cell (_guard),
+    so a hidden cell cannot be worked out from the total."""
+    from sklearn.metrics import confusion_matrix
+
+    if len(y) == 0:  # sklearn refuses empty input; no rows is four zero cells
+        cells = np.zeros(4, dtype=int)
+    else:
+        cells = confusion_matrix(y, (proba >= threshold).astype(int), labels=[0, 1]).ravel()
+    keys = [str(i) for i in range(4)]
+    counts = {k: int(c) for k, c in zip(keys, cells)}
+    shown = _guard(counts, {k: c == 0 or c >= K for k, c in counts.items()})
+    return {"labels": ["0", "1"], "counts": [[shown["0"], shown["1"]], [shown["2"], shown["3"]]]}
+
+
+def _pooled(frame: pd.DataFrame, threshold: float) -> dict:
+    if len(frame) < K:
+        return {name: _suppressed() for name in _METRICS}
+    return _scores(frame["y"].to_numpy(), frame["proba"].to_numpy(), threshold)
+
+
+def _pooled_k(frame: pd.DataFrame, threshold: float) -> dict:
+    """_pooled, but every metric is suppressed when one confusion cell (tn, fp, fn, tp at threshold) is in 1..K-1:
+    accuracy, balanced accuracy and F1 could otherwise be solved back to the cells."""
+    from sklearn.metrics import confusion_matrix
+
+    if len(frame) < K:
+        return _pooled(frame, threshold)
+    y, pred = frame["y"].to_numpy(), (frame["proba"].to_numpy() >= threshold).astype(int)
+    cells = confusion_matrix(y, pred, labels=[0, 1]).ravel()
+    if any(0 < c < K for c in cells):
+        return {name: _suppressed() for name in _METRICS}
+    return _pooled(frame, threshold)
+
+
+def _mean_std(values: list) -> dict:
+    v = [x for x in values if x is not None]
+    return {"mean": _safe_round(np.mean(v)) if v else None,
+            "std": _safe_round(np.std(v, ddof=1)) if len(v) > 1 else None,
+            "per_fold": values}
+
+
+
+def _motion_rates(v: pd.DataFrame, threshold: float, has_motion: bool) -> dict:
+    """Class-0 cut rows predicted 1, split by motion against the 75th percentile of each fold's training rows.
+
+    High motion is motion >= p75. When p75 is the ceiling (the training maximum), that is the rows at the
+    maximum, and high_motion_rule says "at_max"; otherwise it says "ge_p75". It reads "mixed" when the folds
+    differ. Low motion is motion < p75. A row with no motion value is in neither. Pooled over the folds. Each rate
+    goes through _rate_k, so a small count of firing or quiet rows hides it.
+    """
+    if not has_motion:
+        return {"false_positive_rate_high_motion": None, "false_positive_rate_low_motion": None,
+                "n_high_motion_rows": None, "n_low_motion_rows": None, "n_motion_nan_rows": None,
+                "high_motion_rule": None}
+    neg = v[v["cut"] & (v["y"] == 0)]
+    fired = neg["proba"] >= threshold
+    high = neg["motion"] >= neg["p75"]
+    low = neg["motion"] < neg["p75"]
+    at_ceiling = {bool(x) for x in v.groupby("fold")["ceiling"].first()}
+    rule = "mixed" if len(at_ceiling) > 1 else ("at_max" if at_ceiling == {True} else "ge_p75")
+    return {"false_positive_rate_high_motion": _rate_k(int((fired & high).sum()), int(high.sum())),
+            "false_positive_rate_low_motion": _rate_k(int((fired & low).sum()), int(low.sum())),
+            "n_high_motion_rows": _count(int(high.sum())), "n_low_motion_rows": _count(int(low.sum())),
+            "n_motion_nan_rows": _count(int(neg["motion"].isna().sum())), "high_motion_rule": rule}
+
+
+class _StageError(Exception):
+    """A failed model at one stage: fit, predict, score or cost. It carries the class name only, never the
+    message, so it pickles back from a worker unchanged."""
+
+    def __init__(self, stage: str, name: str):
+        super().__init__(stage, name)
+        self.stage, self.name = stage, name
+
+
+def _staged(stage: str, fn, *args):
+    """fn(*args), with any failure re-raised as a _StageError for that stage."""
+    try:
+        return fn(*args)
+    except Exception as exc:
+        raise _StageError(stage, type(exc).__name__) from None
+
+
+def _failure(exc: Exception) -> dict:
+    """The entry recorded for a failed model: class name and stage. An error outside the staged calls (the
+    parallel run itself) is counted as a fit failure."""
+    if isinstance(exc, _StageError):
+        return {"error": exc.name, "stage": exc.stage}
+    return {"error": type(exc).__name__, "stage": "fit"}
+
+
+def _fit_fold(model, features: list, job: dict, keep_pipe: bool, hr: list | None = None,
+              motion: list | None = None) -> dict:
+    """Fit one model on the training rows of one fold and predict its validation rows. With hr, the
+    HrExcess step goes in front of the preprocessor, so it is fitted on this fold's training rows only."""
+    pipe = _staged("fit", _make_pipe, model, features, hr, motion)
+    t0 = time.perf_counter()
+    _staged("fit", pipe.fit, job["X_tr"], job["y_tr"])
+    fit_s = time.perf_counter() - t0
+    proba = _staged("predict", lambda: pipe.predict_proba(job["X_va"])[:, 1])
+    if not np.isfinite(proba).all():
+        raise _StageError("predict", "ValueError")
+    return {"proba": proba, "fit_seconds": fit_s, "pipe": pipe if keep_pipe else None}
+
+
+def _model_result(fits: list, jobs: list, has_motion: bool, tune_metric: str) -> dict:
+    v = pd.concat([job["meta"].assign(proba=fit["proba"], p75=job["p75"], ceiling=job["ceiling"])
+                   for job, fit in zip(jobs, fits)], ignore_index=True)
+    cutv = v[v["cut"]]
+    y, proba = cutv["y"].to_numpy(), cutv["proba"].to_numpy()
+    threshold = _tuned_threshold(y, proba, tune_metric)
+    per_fold = {name: [] for name in _METRICS}
+    for k in range(len(jobs)):
+        f = cutv[cutv["fold"] == k]
+        scores = _scores(f["y"].to_numpy(), f["proba"].to_numpy(), threshold)
+        for name in _METRICS:
+            per_fold[name].append(scores[name])
+    at_half = _scores(y, proba, 0.5)
+    return {"threshold": threshold,
+            "at_0_5": {"f1_class1": at_half["f1_class1"], "balanced_accuracy": at_half["balanced_accuracy"]},
+            **{name: _mean_std(per_fold[name]) for name in _METRICS},
+            "confusion_matrix": _confusion(y, proba, threshold),
+            "scheduled_only": _pooled(cutv[cutv["source"] == _SCHEDULED], threshold),
+            "realistic": _pooled(v, threshold),
+            "arousal_cut_scores": _pooled(v[v["cut_arousal"]], threshold),
+            **_motion_rates(v, threshold, has_motion),
+            "fit_seconds": _safe_round(np.mean([fit["fit_seconds"] for fit in fits]))}
+
+
+def _check_people(df: pd.DataFrame, split: pd.DataFrame) -> None:
+    """Refuses a split that does not match the table: group_id of another kind in one of them, a person listed
+    twice, or people of df missing from the split (counted, never named)."""
+    if pd.api.types.is_integer_dtype(df["group_id"]) != pd.api.types.is_integer_dtype(split["group_id"]):
+        raise ValueError("group_id must be an integer column in both df and split")
+    if split["group_id"].duplicated().any():
+        raise ValueError("a person is listed more than once in the split")
+    n_missing = int(df.loc[_part_of(df, split).isna(), "group_id"].nunique())
+    if n_missing:
+        raise ValueError(f"people missing from the split: {n_missing}")
+
+
+def cv_evaluate(df: pd.DataFrame, split: pd.DataFrame, features: list, models: dict,
+                train_cut: str | None = "cut_square", n_jobs: int = -1,
+                high_motion_col: str = "motion_active_frac_pre", tune_metric: str = "balanced_accuracy",
+                on_model_done=None, hr_excess: bool = False, hr_cols: list | None = None,
+                motion_cols: list | None = None) -> dict:
+    """Cross-validated check of each model over the folds of split. The test part is never read.
+
+    train_cut picks the training rows: "cut_square", "cut_arousal", or None for every labelled row. The
+    scoring does not change with it: the validation rows of each fold, the square cut as the main scores,
+    every validation row as realistic, and the arousal cut as arousal_cut_scores. The threshold is tuned on
+    the pooled out-of-fold cut rows for tune_metric (D7). A model that fails is recorded as
+    {"error": <class name>, "stage": "fit" | "predict" | "score" | "cost"} (non-finite probabilities are
+    "predict"); its message is never kept, and the other models still run. on_model_done(name, result), when
+    given, is called after each model, so partial results can be saved; an exception from it is ignored and
+    nothing is printed, so a failed save never stops the fitting. The split is always passed in: make_split
+    uses cut_square.
+    hr_excess puts a HrExcess step in front of each fold's preprocessor (see _excess_columns for the
+    default columns); n_features then counts the <hr>_excess columns too.
+    """
+    from joblib import Parallel, delayed
+
+    if tune_metric not in _TUNE_METRICS:
+        raise ValueError(f"tune_metric must be one of {_TUNE_METRICS}")
+    if train_cut not in _TRAIN_CUTS:
+        raise ValueError(f"train_cut must be one of {_TRAIN_CUTS}")
+    excess_hr, excess_motion = _excess_columns(features, hr_excess, hr_cols, motion_cols)
+    _check_people(df, split)
+    folds = _fold_names(split)
+    part = _part_of(df, split)
+    scored = _cut_rows(df, "cut_square")
+    arousal_cut = _cut_rows(df, "cut_arousal")
+    labelled = df["label_high"].notna()
+    train_only = None if train_cut is None else _cut_rows(df, train_cut)
+    has_motion = high_motion_col in df.columns
+    label = df["label_high"]
+    motion = df[high_motion_col] if has_motion else pd.Series(np.nan, index=df.index)
+    jobs = []
+    for k, name in enumerate(folds):
+        train = part.isin([f for f in folds if f != name]) & labelled
+        if train_only is not None:
+            train = train & train_only
+        valid = (part == name) & labelled
+        p75 = motion[train].quantile(0.75) if has_motion else np.nan
+        top = motion[train].max() if has_motion else np.nan
+        jobs.append({"X_tr": df.loc[train, features], "y_tr": label[train].astype(int).to_numpy(),
+                     "X_va": df.loc[valid, features], "p75": float(p75), "ceiling": bool(p75 == top),
+                     "meta": pd.DataFrame({"fold": k, "y": label[valid].astype(int).to_numpy(),
+                                           "cut": scored[valid].to_numpy(),
+                                           "cut_arousal": arousal_cut[valid].to_numpy(),
+                                           "source": df.loc[valid, "source"].to_numpy(),
+                                           "motion": motion[valid].to_numpy(dtype=float)})})
+    allmeta = pd.concat([job["meta"] for job in jobs], ignore_index=True)
+    scored_rows = {"main": _count(int(allmeta["cut"].sum())), "realistic": _count(len(allmeta)),
+                   "arousal_cut": _count(int(allmeta["cut_arousal"].sum()))}
+    results = {}
+    for name, model in models.items():
+        try:
+            fits = Parallel(n_jobs=n_jobs)(delayed(_fit_fold)(model, features, job, k == 0,
+                                                              excess_hr, excess_motion)
+                                           for k, job in enumerate(jobs))
+            scores = _staged("score", _model_result, fits, jobs, has_motion, tune_metric)
+            cost = _staged("cost", _deploy_cost, fits[0]["pipe"], jobs[0]["X_va"])
+            results[name] = {**scores, **cost}
+        except Exception as exc:  # the other models still run; only the class name and the stage are kept
+            results[name] = _failure(exc)
+        if on_model_done is not None:
+            try:
+                on_model_done(name, results[name])
+            except Exception:  # a failed save must not stop the fitting; nothing is printed
+                pass
+    return {"train_cut": train_cut, "tune_metric": tune_metric,
+            "n_features": len(features) + len(excess_hr or []), "hr_excess": excess_hr is not None,
+            "n_folds": len(folds), "scored_rows": scored_rows, "models": results}
+
+
+def _shown(value):
+    """A table cell: a suppressed block reads SUPPRESSED_TEXT."""
+    return SUPPRESSED_TEXT if isinstance(value, dict) else value
+
+
+def _pm(block: dict):
+    """'mean ± std' of one metric over the folds."""
+    if block["mean"] is None:
+        return None
+    if block["std"] is None:
+        return f"{block['mean']:.4f}"
+    return f"{block['mean']:.4f} ± {block['std']:.4f}"
+
+
+def comparison_table(results: dict, sort_by: str = "balanced_accuracy") -> pd.DataFrame:
+    """One row per model, sorted by the mean of sort_by (failed models last). Aggregates only."""
+    if sort_by not in _SORT_KEYS:
+        raise ValueError(f"sort_by must be one of {_SORT_KEYS}")
+    rows = []
+    for name, res in results["models"].items():
+        if "error" in res:
+            rows.append({"model": name, "error": res["error"], "_sort": np.nan})
+            continue
+        f1 = res["f1_class1"]
+        key = res[sort_by]["mean"]
+        rows.append({"model": name, "f1_class1": _pm(f1), "balanced_accuracy": _pm(res["balanced_accuracy"]),
+                     "pr_auc": res["pr_auc"]["mean"], "roc_auc": res["roc_auc"]["mean"],
+                     "threshold": res["threshold"],
+                     "scheduled_f1_class1": _shown(res["scheduled_only"]["f1_class1"]),
+                     "realistic_f1_class1": _shown(res["realistic"]["f1_class1"]),
+                     "fp_rate_high_motion": _shown(res["false_positive_rate_high_motion"]),
+                     "size_kb": res["size_kb"], "fit_seconds": res["fit_seconds"],
+                     "latency_ms": res["latency_ms_per_sample"], "error": None,
+                     "_sort": np.nan if key is None else key})
+    table = pd.DataFrame(rows, columns=[*_TABLE_COLUMNS, "_sort"])
+    table = table.sort_values("_sort", ascending=False, na_position="last", kind="stable")
+    return table[_TABLE_COLUMNS].reset_index(drop=True)
+
+
+def _md_table(table: pd.DataFrame) -> list[str]:
+    def cell(v) -> str:
+        if v is None or (isinstance(v, float) and np.isnan(v)):
+            return "n/a"
+        text = str(round(v, 4)) if isinstance(v, float) else str(v)
+        return text.replace("|", "\\|")
+
+    head = "| " + " | ".join(table.columns) + " |"
+    rule = "|" + "---|" * len(table.columns)
+    body = ["| " + " | ".join(cell(v) for v in row) + " |" for row in table.itertuples(index=False)]
+    return [head, rule, *body]
+
+
+def write_comparison(results: dict, name: str, sort_by: str = "balanced_accuracy") -> tuple[Path, Path]:
+    """reports/<name>.json (the results) and reports/<name>.md (the comparison table as Markdown)."""
+    json_path = save_report(results, name)
+    lines = [f"# Model comparison: {name}", "",
+             f"- train_cut: {results['train_cut'] or 'all labelled rows'}",
+             f"- tune_metric: {results['tune_metric']}", f"- sorted by: {sort_by}",
+             f"- n_features: {results['n_features']}", f"- n_folds: {results['n_folds']}", "",
+             *_md_table(comparison_table(results, sort_by))]
+    md_path = REPORTS / f"{name}.md"
+    md_path.write_text("\n".join(lines) + "\n")
+    return json_path, md_path
+
+
+# The split table is written once and read back by the pipeline. Its path must be under DATA_DIR and
+# never under REPORTS; save_split and load_split run the same checks.
+DATA_DIR = Path(__file__).resolve().parent.parent / "data"
+_SPLIT_COLUMNS = ("group_id", "part")
+_SPLIT_PARTS = (_TEST, *(f"fold{k}" for k in range(5)))
+_SPLIT_SOURCES = (_SCHEDULED, "ML_MODEL", "SELF_TRIGGERED")
+_SPLIT_TABLE_COLUMNS = ("people", "rows (all)", "rows after cut", "high share after cut",
+                        "SCHEDULED share", "ML_MODEL share", "SELF_TRIGGERED share")
+
+
+def _data_path(path, data_dir, what: str) -> Path:
+    """The resolved path of a file that must be under data_dir and never under REPORTS. what names the file
+    in the messages."""
+    p = Path(path).resolve()
+    if REPORTS.resolve() in p.parents:
+        raise ValueError(f"{what} is never written under reports/")
+    if Path(data_dir).resolve() not in p.parents:
+        raise ValueError(f"{what} must be under the project's data directory")
+    return p
+
+
+def _split_path(path, data_dir) -> Path:
+    """The resolved path of a split table. It must be under data_dir and never under REPORTS."""
+    return _data_path(path, data_dir, "a split table")
+
+
+def _check_split(split: pd.DataFrame) -> None:
+    """Refuses a table that is not one row per person, with an integer group_id and a known part.
+    Messages carry counts and names only, never a person id."""
+    if set(split.columns) != set(_SPLIT_COLUMNS) or split.shape[1] != len(_SPLIT_COLUMNS):
+        raise ValueError(f"a split table has exactly the columns {list(_SPLIT_COLUMNS)}")
+    if split.empty:
+        raise ValueError("the split table has no people")
+    if not pd.api.types.is_integer_dtype(split["group_id"]) or split["group_id"].isna().any():
+        raise ValueError("group_id must be an integer with no missing value")
+    repeated = int(split["group_id"].duplicated().sum())
+    if repeated:
+        raise ValueError(f"each group_id must appear once: {repeated} repeated")
+    if not split["part"].isin(_SPLIT_PARTS).all():
+        raise ValueError(f"part must be one of {list(_SPLIT_PARTS)}")
+
+
+def save_split(split: pd.DataFrame, path, data_dir=DATA_DIR) -> dict:
+    """Writes a make_split table (group_id, part) as parquet to path, under data_dir (default: the
+    project's data directory). The parent directory is created. Returns the size only."""
+    p = _split_path(path, data_dir)
+    _check_split(split)
+    out = split[list(_SPLIT_COLUMNS)].astype({"group_id": "int64", "part": str})
+    p.parent.mkdir(parents=True, exist_ok=True)
+    out.to_parquet(p, index=False)
+    return {"n_groups": int(len(out)), "n_parts": int(out["part"].nunique())}
+
+
+def load_split(path, data_dir=DATA_DIR) -> pd.DataFrame:
+    """Reads a split table written by save_split, with the same checks. group_id is int64, part is str."""
+    p = _split_path(path, data_dir)
+    split = pd.read_parquet(p)
+    _check_split(split)
+    return split[list(_SPLIT_COLUMNS)].astype({"group_id": "int64", "part": str})
+
+
+def _split_cell(value):
+    """A group_split_report value as a table cell: a suppressed one reads "<K", a missing one NaN."""
+    if value is None:
+        return np.nan
+    if _is_suppressed(value) or (isinstance(value, str) and value == "suppressed"):
+        return f"<{K}"
+    return value
+
+
+def split_report_table(report: dict) -> pd.DataFrame:
+    """One row per part of a group_split_report: test, the folds in order, then cv_total. Aggregates only.
+
+    A source the report does not list reads NaN. The shares are shares of the rows after the cut.
+    """
+    folds = sorted((k for k in report if re.fullmatch(r"fold\d+", k)), key=lambda k: int(k[4:]))
+    rows = {}
+    for part in (_TEST, *folds, "cv_total"):
+        block = report[part]
+        by_source = block["share_by_source_after_cut"]
+        shares = tuple(_split_cell(by_source.get(src, {}).get("share")) for src in _SPLIT_SOURCES)
+        rows[part] = (_split_cell(block["n_groups"]), _split_cell(block["rows_all"]),
+                      _split_cell(block["rows_after_cut"]), _split_cell(block["share_high_after_cut"]),
+                      *shares)
+    return _frame(rows, "part", _SPLIT_TABLE_COLUMNS)
+
+
+# ---------------------------------------------------------------------------
+# 12b. Step 4b: D3 features, the eight models and the all-models grid
+# ---------------------------------------------------------------------------
+# A label-free per-person baseline and heart rate in excess of motion (both from sensor features only), the
+# step-4 model set, and run_grid: every config on the same split, saved after every model. Nothing prints.
+def _is_motion(c: str) -> bool:
+    return c.startswith("motion_") and c.endswith(("_pre", "_early"))
+
+
+def add_person_baseline(df: pd.DataFrame, columns) -> tuple[pd.DataFrame, list[str]]:
+    """A copy of df with c + "_pdev" for each column c of columns that df has: the value minus the person's
+    median of c over all of that person's windows (group_id), past and future alike. NaN-safe: a missing
+    value stays NaN, and a person whose median is NaN gets NaN. Returns the copy and the new names, in the
+    order of columns.
+
+    Label-free: no arousal, valence, label or source is read. Run it on the full feature table, before
+    prepare_step4, so every window of a person counts, including those prepare_step4 later drops. It is a
+    retrospective centring, not an on-line calculation: an app cannot take the median of future windows.
+    """
+    out = df.copy()
+    names = []
+    for c in columns:
+        if c not in df.columns:
+            continue
+        values = df[c].astype(float)
+        out[f"{c}_pdev"] = values - values.groupby(df["group_id"]).transform("median")
+        names.append(f"{c}_pdev")
+    return out, names
+
+
+def person_baseline_columns(columns) -> list[str]:
+    """The pre-window features that get a per-person baseline (D3): the hrm_v1_, ppg_, motion_, pressure_ and
+    ped_ names of model_features(columns, "pre"). cov_, gapmax_ and light_ columns are left out."""
+    return [c for c in model_features(columns, "pre") if c.startswith(_PERSON_BASELINE_PREFIXES)]
+
+
+def feature_set(table_columns, name: str) -> dict:
+    """{"features": [...], "hr_excess": bool} for one named set: "pre", "pre_d3", "all" or "all_d3".
+
+    pre and all are model_features of the segment, with the _pdev columns left out. The _d3 sets add the _pdev
+    columns of person_baseline_columns and turn on the HR-in-excess-of-motion step. Those _pdev columns must
+    already be in the table (add_person_baseline), else ValueError with the number missing.
+    """
+    if name not in _FEATURE_SETS:
+        raise ValueError(f"feature set must be one of {list(_FEATURE_SETS)}, not {name!r}")
+    segment, d3 = _FEATURE_SETS[name]
+    cols = list(table_columns)
+    features = [c for c in model_features(cols, segment) if not c.endswith("_pdev")]
+    if not d3:
+        return {"features": features, "hr_excess": False}
+    present = set(cols)
+    pdev = [f"{c}_pdev" for c in person_baseline_columns(cols)]
+    missing = sum(c not in present for c in pdev)
+    if missing:
+        raise ValueError(f"{missing} _pdev columns are missing from the table: run add_person_baseline first")
+    return {"features": features + pdev, "hr_excess": True}
+
+
+def _excess_columns(features: list, hr_excess: bool, hr_cols: list | None = None,
+                    motion_cols: list | None = None) -> tuple[list | None, list | None]:
+    """The heart-rate and motion columns of the HR-in-excess-of-motion step, or (None, None) without it.
+
+    Defaults: the features among _HR_DEFAULTS, and every motion_*_pre and motion_*_early feature. Options
+    without hr_excess, and columns that are not features, are refused before any fit.
+    """
+    if not hr_excess:
+        if hr_cols is not None or motion_cols is not None:
+            raise ValueError("hr_cols and motion_cols need hr_excess=True")
+        return None, None
+    hr = [c for c in _HR_DEFAULTS if c in features] if hr_cols is None else list(hr_cols)
+    motion = [c for c in features if _is_motion(c)] if motion_cols is None else list(motion_cols)
+    if not hr or not motion:
+        raise ValueError("hr_excess needs at least one heart-rate and one motion feature")
+    absent = sum(c not in features for c in [*hr, *motion])
+    if absent:
+        raise ValueError(f"{absent} heart-rate or motion columns are not features")
+    return hr, motion
+
+
+class HrExcess(BaseEstimator, TransformerMixin):
+    """Heart rate in excess of what motion explains (D3): one linear regression per heart-rate column.
+
+    fit regresses each heart-rate column on the motion columns, on the training rows where that heart rate is
+    finite. Motion NaNs are imputed with the training medians (0 for a column with no training value), at fit
+    and at transform. transform returns a copy of the frame with <hr>_excess = actual - predicted, NaN where the
+    heart rate is NaN. Put it in front of the preprocessor, so each fold fits it on its training rows only.
+    hr_cols=None and motion_cols=None take the defaults, resolved from the frame's columns at fit: the present
+    names of _HR_DEFAULTS, and every motion_*_pre and motion_*_early column.
+    """
+
+    def __init__(self, hr_cols=None, motion_cols=None):
+        self.hr_cols = hr_cols
+        self.motion_cols = motion_cols
+
+    def fit(self, X, y=None):
+        from sklearn.linear_model import LinearRegression
+
+        if not isinstance(X, pd.DataFrame):
+            raise TypeError("HrExcess works on a pandas DataFrame: the columns are named")
+        hr = list(self.hr_cols) if self.hr_cols is not None else [c for c in _HR_DEFAULTS if c in X.columns]
+        motion = (list(self.motion_cols) if self.motion_cols is not None
+                  else [c for c in X.columns if _is_motion(c)])
+        if not hr or not motion:
+            raise ValueError("HrExcess needs at least one heart-rate and one motion column")
+        self.hr_cols_, self.motion_cols_ = hr, motion
+        self.medians_ = {}
+        for c in motion:
+            median = float(X[c].astype(float).median())
+            self.medians_[c] = median if np.isfinite(median) else 0.0
+        design = self._design(X)
+        self.regressions_ = {}
+        for h in hr:
+            actual = X[h].astype(float).to_numpy()
+            ok = np.isfinite(actual)
+            self.regressions_[h] = LinearRegression().fit(design[ok], actual[ok])
+        return self
+
+    def transform(self, X):
+        from sklearn.exceptions import NotFittedError
+
+        if not hasattr(self, "regressions_"):
+            raise NotFittedError("this HrExcess is not fitted yet")
+        if not isinstance(X, pd.DataFrame):
+            raise TypeError("HrExcess works on a pandas DataFrame: the columns are named")
+        out = X.copy()
+        design = self._design(X)
+        for h in self.hr_cols_:
+            out[f"{h}_excess"] = X[h].astype(float).to_numpy() - self.regressions_[h].predict(design)
+        return out
+
+    def _design(self, X) -> np.ndarray:
+        return np.column_stack([X[c].astype(float).fillna(self.medians_[c]).to_numpy() for c in self.motion_cols_])
+
+
+def step4_models(seed: int = 42) -> dict:
+    """The eight models of the all-models run (D6). candidate_models is unchanged. Each one has predict_proba.
+    The RBF SVM is calibrated with a sigmoid (ensemble=False), not SVC(probability=True), which sklearn 1.9
+    deprecates. The RBF SVM is the slowest model, so it comes last."""
+    from sklearn.calibration import CalibratedClassifierCV
+    from sklearn.dummy import DummyClassifier
+    from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassifier
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.neural_network import MLPClassifier
+    from sklearn.svm import SVC, LinearSVC
+    from sklearn.tree import DecisionTreeClassifier
+
+    return {
+        "baseline_majority": DummyClassifier(strategy="most_frequent"),
+        "logistic_regression": LogisticRegression(max_iter=3000, class_weight="balanced"),
+        "decision_tree_d6": DecisionTreeClassifier(max_depth=6, class_weight="balanced", random_state=seed),
+        "random_forest": RandomForestClassifier(n_estimators=300, max_depth=12, min_samples_leaf=5,
+                                                class_weight="balanced", n_jobs=2, random_state=seed),
+        "hist_gradient_boosting": HistGradientBoostingClassifier(class_weight="balanced", random_state=seed),
+        "small_mlp": MLPClassifier(hidden_layer_sizes=(64, 32), max_iter=500, early_stopping=True,
+                                   random_state=seed),
+        "linear_svm": CalibratedClassifierCV(LinearSVC(class_weight="balanced", C=1.0, max_iter=5000),
+                                             cv=3, method="sigmoid"),
+        "rbf_svm": CalibratedClassifierCV(SVC(kernel="rbf", C=1.0, gamma="scale", class_weight="balanced",
+                                              random_state=seed), cv=3, method="sigmoid", ensemble=False),
+    }
+
+
+def _grid_row(cfg: dict, name: str, res: dict) -> dict:
+    row = {"config": cfg["config_label"], "model": name, "features": cfg["n_features"],
+           "train_cut": cfg["train_cut"] or "all labelled rows"}
+    if "error" in res:
+        return {**row, "error": f"{res['error']} ({res['stage']})", "_sort": np.nan}
+    key = res["balanced_accuracy"]["mean"]
+    return {**row, "balanced_accuracy": _pm(res["balanced_accuracy"]), "f1_class1": _pm(res["f1_class1"]),
+            "roc_auc": res["roc_auc"]["mean"], "pr_auc": res["pr_auc"]["mean"], "threshold": res["threshold"],
+            "scheduled bal. acc": _shown(res["scheduled_only"]["balanced_accuracy"]),
+            "realistic bal. acc": _shown(res["realistic"]["balanced_accuracy"]),
+            "arousal-cut bal. acc": _shown(res["arousal_cut_scores"]["balanced_accuracy"]),
+            "FP high motion": _shown(res["false_positive_rate_high_motion"]),
+            "FP low motion": _shown(res["false_positive_rate_low_motion"]),
+            "size_kb": res["size_kb"], "fit_seconds": res["fit_seconds"],
+            "latency_ms": res["latency_ms_per_sample"], "error": None,
+            "_sort": np.nan if key is None else key}
+
+
+def grid_table(results_list: list) -> pd.DataFrame:
+    """One row per config and model, sorted by the mean balanced accuracy (failed models last). Aggregates only."""
+    rows = [_grid_row(cfg, name, res) for cfg in results_list for name, res in cfg["models"].items()]
+    table = pd.DataFrame(rows, columns=[*_GRID_COLUMNS, "_sort"])
+    table = table.sort_values("_sort", ascending=False, na_position="last", kind="stable")
+    return table[_GRID_COLUMNS].reset_index(drop=True)
+
+
+def write_grid_comparison(results_list: list, name: str) -> Path:
+    """reports/<name>.md: grid_table as one Markdown table over all configs. Writes nothing else."""
+    lines = [f"# Grid comparison: {name}", "", f"- configs: {len(results_list)}",
+             "- sorted by: balanced_accuracy mean", "", *_md_table(grid_table(results_list))]
+    md_path = REPORTS / f"{name}.md"
+    return _write_atomic(md_path, "\n".join(lines) + "\n")
+
+
+def _save_grid(results_list: list, name: str) -> None:
+    """The results so far to reports/<name>.json, and the table to reports/<name>.md."""
+    save_report(results_list, name)
+    write_grid_comparison(results_list, name)
+
+
+def _try_save(results_list: list, name: str) -> None:
+    """_save_grid, but a failed write never stops the grid. Nothing is printed; the next save rewrites all."""
+    try:
+        _save_grid(results_list, name)
+    except Exception:
+        pass
+
+
+def _model_saver(done: list, running: dict, name: str):
+    """on_model_done for run_grid: records the finished model, then saves everything so far."""
+    def on_model_done(model_name: str, result: dict) -> None:
+        running["models"][model_name] = result
+        _save_grid([*done, running], name)
+
+    return on_model_done
+
+
+def _check_grid(table: pd.DataFrame, split: pd.DataFrame, configs: list[dict]) -> list[dict]:
+    """Every config checked before any fit or save: its keys, label, train cut and models, its feature set (with
+    the _pdev columns it needs) and its HR excess columns; then the labels. Messages name the config by its
+    position and never carry a value. Returns, per config, its feature set and its feature count."""
+    if not configs:
+        raise ValueError("the grid has no configs")
+    labels, checked = [], []
+    for k, cfg in enumerate(configs):
+        keys = set(cfg) if isinstance(cfg, dict) else set()
+        if not set(_CONFIG_KEYS) <= keys:
+            raise ValueError(f"config {k} needs the keys {list(_CONFIG_KEYS)}; "
+                             f"missing {sorted(set(_CONFIG_KEYS) - keys)}")
+        if not isinstance(cfg["label"], str) or not cfg["label"]:
+            raise ValueError(f"config {k}: label must be a non-empty string")
+        if cfg["train_cut"] not in _TRAIN_CUTS:
+            raise ValueError(f"config {k}: train_cut must be one of {_TRAIN_CUTS}")
+        if not isinstance(cfg["models"], dict) or not cfg["models"]:
+            raise ValueError(f"config {k}: models must be a non-empty dict")
+        try:
+            fs = feature_set(table.columns, cfg["feature_set"])
+            hr, _ = _excess_columns(fs["features"], fs["hr_excess"])
+        except ValueError as exc:
+            raise ValueError(f"config {k}: {exc}") from None
+        labels.append(cfg["label"])
+        checked.append({"fs": fs, "n_features": len(fs["features"]) + len(hr or [])})
+    if len(set(labels)) != len(labels):
+        raise ValueError("config labels must be unique")
+    return checked
+
+
+def _running_entry(cfg: dict, info: dict, n_folds: int) -> dict:
+    """The entry of the running config. It has the same keys as a finished one; values not known yet are None."""
+    return {"config_label": cfg["label"], "feature_set": cfg["feature_set"], "train_cut": cfg["train_cut"],
+            "tune_metric": "balanced_accuracy", "n_features": info["n_features"],
+            "hr_excess": info["fs"]["hr_excess"], "n_folds": n_folds, "scored_rows": None,
+            "models": {}, "partial": True}
+
+
+def run_grid(table: pd.DataFrame, split: pd.DataFrame, configs: list[dict], name: str,
+             n_jobs: int = 5) -> list[dict]:
+    """cv_evaluate for each config; returns one result per config (the cv_evaluate result plus config_label,
+    feature_set and partial).
+
+    A config is {"label": str, "feature_set": one of pre, pre_d3, all, all_d3, "train_cut": "cut_square",
+    "cut_arousal" or None, "models": dict}. All configs are checked (_check_grid) before any fit, so a bad one
+    stops the grid with nothing fitted or saved. Every config is tuned on balanced accuracy (D7). After every
+    model, the results so far (the finished configs and the models of the running one) go to
+    reports/<name>.json and reports/<name>.md, so a crash keeps the models that finished. The md is written
+    again after each config. A failed write never stops the grid. Labels must be unique.
+    """
+    checked = _check_grid(table, split, configs)
+    n_folds = len(_fold_names(split))
+    results = []
+    for cfg, info in zip(configs, checked):
+        running = _running_entry(cfg, info, n_folds)
+        res = cv_evaluate(table, split, info["fs"]["features"], cfg["models"], train_cut=cfg["train_cut"],
+                          n_jobs=n_jobs, tune_metric="balanced_accuracy", hr_excess=info["fs"]["hr_excess"],
+                          on_model_done=_model_saver(results, running, name))
+        results.append({**res, "config_label": cfg["label"], "feature_set": cfg["feature_set"], "partial": False})
+        _try_save(results, name)
+    return results
+
+
+def load_grid(name: str) -> list[dict]:
+    """The finished configs of a run_grid save, reports/<name>.json, as run_grid returned them (the entries with
+    partial False). After a crash this gives the configs that finished, so pick_final can run without a re-fit. Reads
+    the JSON only, from REPORTS. ValueError when no config has finished."""
+    saved = json.loads((REPORTS / f"{name}.json").read_text(encoding="utf-8"))
+    finished = [cfg for cfg in saved if cfg.get("partial") is False]
+    if not finished:
+        raise ValueError("no finished config in the saved grid")
+    return finished
+
+
+# ---------------------------------------------------------------------------
+# 12c. Step 4c: tuning, the pick, the refit and the saved model, and the one test
+# ---------------------------------------------------------------------------
+# Five families tuned on pre_d3 (83 settings), one pick by the one-standard-error rule, the chosen setting refitted
+# on every fold person and saved under data/ (never reports/), then the test part scored once. Everything that
+# leaves this section is a metric, a count (k-suppressed) or a name. Nothing prints.
+_TUNING_ORDER = ("logistic_regression", "random_forest", "hist_gradient_boosting", "small_mlp", "rbf_svm")
+_PICK_RULE = ("Best candidate per family by mean balanced accuracy (errored candidates skipped, ties to the first); "
+              "the family whose best is highest is the best, the families whose best lies within one standard error "
+              "of it (its fold std over the square root of the number of scored folds) are eligible, and the eligible "
+              "family with the smallest model (size_kb) is chosen, ties to the higher mean.")
+_NO_VALID = "no valid candidate"
+_MODEL_COLUMNS = ["family", "candidate", "balanced_accuracy", "f1_class1", "roc_auc", "threshold",
+                  "scheduled bal. acc", "realistic bal. acc", "FP high motion", "FP low motion", "size_kb",
+                  "latency_ms", "within noise", "chosen"]
+_TEST_ROWS = (("main (cut rows)", "main"), ("scheduled only", "scheduled_only"),
+              ("realistic (all labelled)", "realistic"), ("arousal cut", "arousal_cut_scores"))
+_TEST_COLUMNS = ("balanced accuracy", "F1 class 1", "ROC-AUC", "PR-AUC", "FP high motion", "FP low motion")
+
+
+def _make_pipe(model, features: list, hr: list | None = None, motion: list | None = None):
+    """The pipeline of one fit: the HrExcess step when hr is given, then the preprocessor over the features (and
+    the <hr>_excess columns), then a clone of model. _fit_fold builds its pipeline here."""
+    from sklearn.base import clone
+    from sklearn.pipeline import Pipeline
+
+    steps, cols = [], list(features)
+    if hr is not None:
+        steps.append(("hr_excess", HrExcess(hr, motion)))
+        cols += [f"{h}_excess" for h in hr]
+    return Pipeline([*steps, ("prep", build_preprocessor(cols, [])), ("model", clone(model))])
+
+
+def tuning_spaces(seed: int = 42) -> dict:
+    """family -> {candidate label: unfitted estimator}: the 83 settings of the step 4c tuning, the same on every call.
+    Labels are unique within a family and never hold "|". LogisticRegression takes l1_ratio, not penalty (penalty
+    is deprecated since sklearn 1.8): 0 is the L2 penalty, 1 the L1 one, with the saga solver."""
+    from sklearn.calibration import CalibratedClassifierCV
+    from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassifier
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.neural_network import MLPClassifier
+    from sklearn.svm import SVC
+
+    logistic = {f"l2 C={c:g}": LogisticRegression(l1_ratio=0.0, C=c, class_weight="balanced", max_iter=5000,
+                                                  random_state=seed)
+                for c in (0.001, 0.003, 0.01, 0.03, 0.1, 0.3, 1, 3, 10)}
+    logistic.update({f"l1 C={c:g}": LogisticRegression(l1_ratio=1.0, solver="saga", C=c, class_weight="balanced",
+                                                       max_iter=5000, random_state=seed)
+                     for c in (0.01, 0.03, 0.1, 0.3, 1)})
+    rbf = {f"C={c:g} gamma={g:g}": CalibratedClassifierCV(
+               SVC(C=c, gamma=g, kernel="rbf", class_weight="balanced", random_state=seed),
+               cv=3, method="sigmoid", ensemble=False)
+           for c in (0.3, 1, 3, 10) for g in (0.003, 0.01, 0.03)}
+    forest = {}
+    for depth in (6, 12, None):
+        for leaf in (5, 20, 50):
+            for feat in ("sqrt", 0.3):
+                label = f"depth={'none' if depth is None else depth} leaf={leaf} feat={feat}"
+                forest[label] = RandomForestClassifier(n_estimators=300, max_depth=depth, min_samples_leaf=leaf,
+                                                       max_features=feat, class_weight="balanced", n_jobs=2,
+                                                       random_state=seed)
+    boosting = {}
+    for lr in (0.03, 0.1):
+        for leaves in (7, 15, 31):
+            for leaf in (20, 100):
+                for l2 in (0.0, 1.0):
+                    label = f"lr={lr:g} leaves={leaves} leaf={leaf} l2={l2:g}"
+                    boosting[label] = HistGradientBoostingClassifier(
+                        learning_rate=lr, max_iter=200, max_leaf_nodes=leaves, min_samples_leaf=leaf,
+                        l2_regularization=l2, early_stopping=False, class_weight="balanced", random_state=seed)
+    mlp = {}
+    for sizes in ((32,), (64, 32), (128, 64)):
+        for alpha in (1e-4, 1e-3, 1e-2, 1e-1, 1.0):
+            label = f"h={'-'.join(str(n) for n in sizes)} alpha={alpha:g}"
+            mlp[label] = MLPClassifier(hidden_layer_sizes=sizes, alpha=alpha, max_iter=500, early_stopping=True,
+                                       random_state=seed)
+    return {"logistic_regression": logistic, "rbf_svm": rbf, "random_forest": forest,
+            "hist_gradient_boosting": boosting, "small_mlp": mlp}
+
+
+def tuning_configs(feature_set_name: str = "pre_d3", seed: int = 42) -> list[dict]:
+    """One run_grid config per family, in _TUNING_ORDER: rbf_svm last, as the slowest."""
+    spaces = tuning_spaces(seed)
+    return [{"label": family, "feature_set": feature_set_name, "train_cut": "cut_square", "models": spaces[family]}
+            for family in _TUNING_ORDER]
+
+
+def tuned_estimator(family: str, candidate: str, seed: int = 42):
+    """The unfitted estimator of one setting of tuning_spaces. KeyError names the family or the candidate only."""
+    spaces = tuning_spaces(seed)
+    if family not in spaces:
+        raise KeyError(f"unknown family {family!r}")
+    if candidate not in spaces[family]:
+        raise KeyError(f"unknown candidate {candidate!r} in family {family!r}")
+    return spaces[family][candidate]
+
+
+def _scored(models: dict) -> list:
+    """(label, result) of the candidates that scored, in order: no error and a balanced accuracy mean."""
+    return [(name, res) for name, res in models.items()
+            if "error" not in res and res["balanced_accuracy"]["mean"] is not None]
+
+
+def _best_entry(label: str, res: dict, eligible: bool) -> dict:
+    return {"candidate": label, "balanced_accuracy": res["balanced_accuracy"],
+            "f1_class1": res["f1_class1"]["mean"], "roc_auc": res["roc_auc"]["mean"],
+            "threshold": res["threshold"], "size_kb": res["size_kb"], "latency_ms": res["latency_ms_per_sample"],
+            "fp_high_motion": res["false_positive_rate_high_motion"],
+            "fp_low_motion": res["false_positive_rate_low_motion"],
+            "scheduled_balanced_accuracy": res["scheduled_only"]["balanced_accuracy"],
+            "realistic_balanced_accuracy": res["realistic"]["balanced_accuracy"], "eligible": eligible}
+
+
+def pick_final(grid_results: list) -> dict:
+    """The one-standard-error pick over the tuning grid (run_grid output of tuning_configs). Aggregates only.
+
+    Per family: the candidate with the highest mean balanced accuracy (ties to the first, errors skipped). The best
+    family is the one whose best is highest (ties to the first). se is its std over the square root of the folds
+    that have a score (its per_fold; cfg n_folds when per_fold is absent), and 0 when the std is None or fewer than
+    two folds have a score. Eligible: the family bests with a mean >= best mean - se. Chosen: the eligible family
+    with the smallest size_kb, ties to the higher mean. A family with no valid candidate is listed as an error and
+    never chosen. ValueError when no family has a valid candidate.
+    """
+    bests = {}
+    for cfg in grid_results:
+        scored = _scored(cfg["models"])
+        if scored:
+            label, res = max(scored, key=lambda item: item[1]["balanced_accuracy"]["mean"])
+            bests[cfg["config_label"]] = (label, res, cfg["n_folds"])
+    if not bests:
+        raise ValueError("no family has a valid candidate")
+    top_family = max(bests, key=lambda f: bests[f][1]["balanced_accuracy"]["mean"])
+    top_label, top_res, n_folds = bests[top_family]
+    top_mean, top_std = top_res["balanced_accuracy"]["mean"], top_res["balanced_accuracy"]["std"]
+    per_fold = top_res["balanced_accuracy"].get("per_fold")
+    n_scored = n_folds if per_fold is None else sum(x is not None for x in per_fold)
+    se = float(top_std) / float(np.sqrt(n_scored)) if top_std is not None and n_scored >= 2 else 0.0
+    eligible = {f: b[1]["balanced_accuracy"]["mean"] >= top_mean - se for f, b in bests.items()}
+    chosen = min((f for f in bests if eligible[f]),
+                 key=lambda f: (bests[f][1]["size_kb"], -bests[f][1]["balanced_accuracy"]["mean"]))
+    family_best = {}
+    for cfg in grid_results:
+        family = cfg["config_label"]
+        if family in bests:
+            label, res, _ = bests[family]
+            family_best[family] = _best_entry(label, res, eligible[family])
+        else:
+            family_best[family] = {"error": _NO_VALID}
+    label, res, _ = bests[chosen]
+    return {"rule": _PICK_RULE, "se": se,
+            "best": {"family": top_family, "candidate": top_label},
+            "chosen": {"family": chosen, "candidate": label, "threshold": res["threshold"],
+                       "balanced_accuracy": res["balanced_accuracy"]["mean"], "size_kb": res["size_kb"]},
+            "family_best": family_best}
+
+
+def _check_pick(grid_results: list, pick: dict) -> None:
+    """The pick must be the one pick_final makes of these results."""
+    if pick != pick_final(grid_results):
+        raise ValueError("the pick does not come from these grid results")
+
+
+def model_comparison_table(grid_results: list, pick: dict) -> pd.DataFrame:
+    """One row per family's best candidate, sorted by its mean balanced accuracy, families with no valid candidate
+    last. within noise is the eligible flag; chosen marks the family pick_final chose. Aggregates only."""
+    _check_pick(grid_results, pick)
+    chosen = pick["chosen"]["family"]
+    rows = []
+    for family, best in pick["family_best"].items():
+        if "error" in best:
+            rows.append({"family": family, "candidate": _NO_VALID, "within noise": False, "chosen": False,
+                         "_sort": np.nan})
+            continue
+        rows.append({"family": family, "candidate": best["candidate"],
+                     "balanced_accuracy": _pm(best["balanced_accuracy"]), "f1_class1": best["f1_class1"],
+                     "roc_auc": best["roc_auc"], "threshold": best["threshold"],
+                     "scheduled bal. acc": _shown(best["scheduled_balanced_accuracy"]),
+                     "realistic bal. acc": _shown(best["realistic_balanced_accuracy"]),
+                     "FP high motion": _shown(best["fp_high_motion"]),
+                     "FP low motion": _shown(best["fp_low_motion"]),
+                     "size_kb": best["size_kb"], "latency_ms": best["latency_ms"],
+                     "within noise": best["eligible"], "chosen": family == chosen,
+                     "_sort": best["balanced_accuracy"]["mean"]})
+    table = pd.DataFrame(rows, columns=[*_MODEL_COLUMNS, "_sort"])
+    table = table.sort_values("_sort", ascending=False, na_position="last", kind="stable")
+    return table[_MODEL_COLUMNS].reset_index(drop=True)
+
+
+def write_model_comparison(grid_results: list, pick: dict, name: str = "model_comparison") -> tuple[Path, Path]:
+    """reports/<name>.json (the pick, via save_report) and reports/<name>.md (the rule, the best and the chosen
+    setting, and the comparison table). Both are atomic. The table is built first, so a pick that does not match
+    the results writes nothing."""
+    table = model_comparison_table(grid_results, pick)
+    best, chosen = pick["best"], pick["chosen"]
+    lines = [f"# Model comparison: {name}", "", pick["rule"], "",
+             f"- standard error (se): {round(pick['se'], 4)}",
+             f"- best: {best['family']} / {best['candidate']}",
+             f"- chosen: {chosen['family']} / {chosen['candidate']} (balanced accuracy {chosen['balanced_accuracy']}, "
+             f"size {chosen['size_kb']} KB, threshold {chosen['threshold']})", "", *_md_table(table)]
+    json_path = save_report(pick, name)
+    md_path = _write_atomic(REPORTS / f"{name}.md", "\n".join(lines) + "\n")
+    return json_path, md_path
+
+
+def fit_final(table: pd.DataFrame, split: pd.DataFrame, feature_set_name: str, estimator, threshold: float,
+              train_cut: str | None = "cut_square", high_motion_col: str = "motion_active_frac_pre") -> dict:
+    """The chosen setting refitted on every person of the fold parts, never the test part.
+
+    Training rows: the labelled rows of the fold people, in train_cut (every labelled row when None). The test rows
+    are dropped before any mask is built, so their features and labels are never read. threshold is the
+    one chosen in CV; it must be in (0, 1). motion_p75 and motion_ceiling are over the training rows, as in
+    _motion_rates. train_groups is the sorted list of the person ids of the training rows: test_evaluate refuses a
+    test person among them. It lives in the saved file only; final_summary leaves it out. ValueError when the split
+    does not match the table (_check_people) or the threshold is outside (0, 1).
+    """
+    if train_cut not in _TRAIN_CUTS:
+        raise ValueError(f"train_cut must be one of {_TRAIN_CUTS}")
+    if not 0 < threshold < 1:
+        raise ValueError("threshold must be in (0, 1)")
+    _check_people(table, split)
+    fold_rows = table.loc[_part_of(table, split).isin(_fold_names(split))]  # the test rows are dropped here
+    train_rows = fold_rows.loc[fold_rows["label_high"].notna() if train_cut is None
+                               else _cut_rows(fold_rows, train_cut)]
+    if train_rows.empty:
+        raise ValueError("no training rows")
+    fs = feature_set(table.columns, feature_set_name)
+    features = fs["features"]
+    hr, motion = _excess_columns(features, fs["hr_excess"])
+    pipe = _make_pipe(estimator, features, hr, motion)
+    pipe.fit(train_rows[features], train_rows["label_high"].astype(int).to_numpy())
+    has_motion = high_motion_col in table.columns
+    p75, ceiling = float("nan"), False
+    if has_motion:
+        motion_train = train_rows[high_motion_col].astype(float)
+        p75 = float(motion_train.quantile(0.75))
+        ceiling = bool(p75 == motion_train.max())
+    return {"pipe": pipe, "features": list(features), "feature_set": feature_set_name, "threshold": float(threshold),
+            "hr_excess": bool(fs["hr_excess"]), "n_train_rows": len(train_rows),
+            "n_train_people": int(train_rows["group_id"].nunique()),
+            "train_groups": sorted({int(g) for g in train_rows["group_id"]}),
+            "motion_col": high_motion_col if has_motion else None, "motion_p75": p75, "motion_ceiling": ceiling}
+
+
+def _check_final(final) -> None:
+    if not isinstance(final, dict) or not {"pipe", "features", "threshold", "motion_col", "train_groups"} <= set(final):
+        raise ValueError("final must be the result of fit_final")
+
+
+def save_final(final: dict, path, data_dir=DATA_DIR) -> dict:
+    """Writes a fit_final result with joblib to path, under data_dir and never under reports/. The parent folder is
+    created. The file goes through a temp file in the same folder and then os.replace, so a failed write leaves the
+    old file whole and no temp file behind. Returns the size only."""
+    import joblib
+
+    p = _data_path(path, data_dir, "a model file")
+    _check_final(final)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=p.parent, prefix=f".{p.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            joblib.dump(final, fh)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp, p)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+    return {"size_kb": round(p.stat().st_size / 1024, 1)}
+
+
+def load_final(path, data_dir=DATA_DIR) -> dict:
+    """Reads a model file written by save_final, with the same path checks."""
+    import joblib
+
+    final = joblib.load(_data_path(path, data_dir, "a model file"))
+    _check_final(final)
+    return final
+
+
+def final_summary(final: dict, pick: dict) -> dict:
+    """The saved model in names and counts: family and candidate (from pick), feature set, the feature count with
+    the HR excess columns, the threshold, the training counts (k-suppressed) and the size of the fitted pipeline.
+    No motion value (motion_p75 is one) and no parameters."""
+    hr_cols = final["pipe"].named_steps["hr_excess"].hr_cols_ if final["hr_excess"] else []
+    return {"family": pick["chosen"]["family"], "candidate": pick["chosen"]["candidate"],
+            "feature_set": final["feature_set"], "n_features": len(final["features"]) + len(hr_cols),
+            "hr_excess": final["hr_excess"], "threshold": final["threshold"],
+            "n_train_rows": _count(final["n_train_rows"]), "n_train_people": _count(final["n_train_people"]),
+            "size_kb": round(len(pickle.dumps(final["pipe"])) / 1024, 1)}
+
+
+# The keys of a fit_final result that the export keeps: an allow-list, so a new key stays out until it is added here.
+# train_groups (the training person ids) and motion_p75 (a quantile of the training motion, which final_summary leaves
+# out too) are not in it.
+EXPORT_KEYS = ("pipe", "features", "feature_set", "threshold", "hr_excess", "n_train_rows", "n_train_people",
+               "motion_col", "motion_ceiling")
+EXPORT_MODEL = "model/step4_final.joblib"
+
+
+def _card_type_name(value) -> str:
+    if isinstance(value, list):
+        return f"list of {len(value)} {type(value[0]).__name__}" if value else "list"
+    return type(value).__name__
+
+
+def _model_card(kept: dict, versions: dict) -> str:
+    """MODEL_CARD.md for the kept keys only: their types, the pipeline steps, how to load and score, the features in
+    order, the threshold, the versions and the privacy note. It names no value of a dropped key."""
+    steps = getattr(kept["pipe"], "steps", None)
+    layout = (" -> ".join(f"{name} ({type(est).__name__})" for name, est in steps) if steps
+              else type(kept["pipe"]).__name__)
+    key_rows = "\n".join(f"| `{k}` | {_card_type_name(v)} |" for k, v in kept.items())
+    version_rows = "\n".join(f"- {name} {v}" for name, v in versions.items())
+    return f"""# Model card: step 4 final model
+
+Predicts high vs low arousal from smartwatch features. Class 1 = high arousal (arousal > 50), class 0 = low arousal.
+Tuning, scores and the exertion check: `results_report.md`.
+
+## What the file holds
+
+`{EXPORT_MODEL}` is a joblib file with a dict of these keys:
+
+| key | type |
+|---|---|
+{key_rows}
+
+Pipeline: {layout}.
+
+## How to load
+
+```python
+import sys
+sys.path.insert(0, "<project>/src")  # HrExcess (used when hr_excess is true) is defined in safe_ml.py
+import joblib
+bundle = joblib.load("{EXPORT_MODEL}")
+```
+
+## How to score
+
+```python
+proba = bundle["pipe"].predict_proba(X)[:, 1]  # X: pandas DataFrame with the columns in bundle["features"]
+high = proba >= bundle["threshold"]             # threshold {kept["threshold"]:g} on the class-1 probability
+```
+
+The `*_excess` columns are made inside the pipeline. X holds only the features listed below.
+
+## Features ({len(kept["features"])}, in order)
+
+{", ".join(kept["features"])}
+
+## Versions (project venv)
+
+{version_rows}
+
+## Privacy and limits
+
+- `train_groups` (training participant IDs) and `motion_p75` (a quantile of training motion) were removed.
+  The file holds fitted parameters only (medians, scaler means, regression weights) and counts. No rows, no IDs.
+- The `*_pdev` features are deviations from each person's baseline. In this project that baseline uses the person's
+  whole data (retrospective), so it cannot be computed live as it stands.
+"""
+
+
+def export_model_bundle(model_path, report_path, out_zip, data_dir=DATA_DIR) -> str:
+    """The shareable bundle of the saved final model, written to out_zip: model/step4_final.joblib (only the EXPORT_KEYS
+    of a fit_final result), results_report.md (a copy of the report, unchanged) and MODEL_CARD.md. The model file must
+    be under data_dir and the report under reports/. out_zip must be neither under data_dir nor under reports/
+    (ValueError otherwise). The zip goes through a temp file and then os.replace. Returns one line: the zip path and
+    the kept key names. No value is returned."""
+    import joblib
+    import sklearn
+
+    model = _data_path(model_path, data_dir, "a model file")
+    report = Path(report_path).resolve()
+    if REPORTS.resolve() not in report.parents:
+        raise ValueError("the report to copy must be under reports/")
+    out = Path(out_zip).resolve()
+    if {Path(data_dir).resolve(), REPORTS.resolve()} & set(out.parents):
+        raise ValueError("the bundle is never written under data/ or reports/")
+    final = joblib.load(model)
+    _check_final(final)
+    missing = [k for k in EXPORT_KEYS if k not in final]
+    if missing:
+        raise ValueError(f"the model file lacks keys: {missing}")
+    kept = {k: final[k] for k in EXPORT_KEYS}
+    arrays = [k for k, v in kept.items() if isinstance(v, (np.ndarray, pd.DataFrame, pd.Series))]
+    if arrays:
+        raise ValueError(f"keys hold arrays, not values: {arrays}")
+    versions = {"python": platform.python_version(), "scikit-learn": sklearn.__version__, "numpy": np.__version__,
+                "pandas": pd.__version__, "joblib": joblib.__version__}
+    buf = io.BytesIO()
+    joblib.dump(kept, buf)
+    card = _model_card(kept, versions)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=out.parent, prefix=f".{out.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "wb") as fh, zipfile.ZipFile(fh, "w", zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr(EXPORT_MODEL, buf.getvalue())
+            zf.writestr("results_report.md", report.read_bytes())
+            zf.writestr("MODEL_CARD.md", card)
+        os.replace(tmp, out)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+    return f"{out} | kept keys: {', '.join(kept)}"
+
+
+def test_evaluate(table: pd.DataFrame, split: pd.DataFrame, final: dict, report_name: str = "step5_test",
+                  force: bool = False) -> dict:
+    """The one test: the saved model on the test part, labelled rows only. Nothing is written here; the caller saves
+    the result. Refuses (RuntimeError) when reports/<report_name>.json exists, unless force.
+
+    Checks first, all before the report refusal: final from fit_final, the split against the table (_check_people),
+    no test person among final's train_groups (ValueError with the count), at least one labelled test row, and finite
+    probabilities. main is the square cut (cut_square rows), scheduled_only the SCHEDULED ones of them, realistic
+    every labelled test row and arousal_cut_scores the arousal cut. A scope under K rows, or with a confusion cell in
+    1..K-1, is suppressed (_pooled_k). The motion rates use the motion_p75 and motion_ceiling of final, through
+    _motion_rates. baseline_always_high is always-high: a balanced accuracy of 0.5, and its F1 of class 1 on the main
+    rows only when both classes there have at least K rows.
+    """
+    _check_final(final)
+    _check_people(table, split)
+    part = _part_of(table, split)
+    test = (part == _TEST) & table["label_high"].notna()
+    if not test.any():
+        raise ValueError("no labelled test rows")
+    test_people = {int(g) for g in split.loc[split["part"] == _TEST, "group_id"]}
+    n_overlap = len(test_people & set(final["train_groups"]))
+    if n_overlap:
+        raise ValueError(f"test people overlap the model's training people: {n_overlap}")
+    frame = table.loc[test]
+    proba = final["pipe"].predict_proba(frame[final["features"]])[:, 1]
+    n_bad = int((~np.isfinite(proba)).sum())
+    if n_bad:
+        raise ValueError(f"the model gave non-finite probabilities: {n_bad} rows")
+    if (REPORTS / f"{report_name}.json").exists() and not force:
+        raise RuntimeError("the test set was already evaluated")
+    has_motion = final["motion_col"] is not None
+    v = pd.DataFrame({"y": frame["label_high"].astype(int).to_numpy(), "proba": proba,
+                      "cut": _cut_rows(table, "cut_square")[test].to_numpy(),
+                      "cut_arousal": _cut_rows(table, "cut_arousal")[test].to_numpy(),
+                      "source": frame["source"].to_numpy(),
+                      "motion": frame[final["motion_col"]].astype(float).to_numpy() if has_motion else np.nan,
+                      "fold": 0, "p75": final["motion_p75"], "ceiling": final["motion_ceiling"]})
+    threshold = final["threshold"]
+    main = v[v["cut"]]
+    arousal = v[v["cut_arousal"]]
+    scheduled = main[main["source"] == _SCHEDULED]
+    n_pos, n_neg = int((main["y"] == 1).sum()), int((main["y"] == 0).sum())
+    always_high_f1 = (_pooled(main.assign(proba=1.0), 0.5)["f1_class1"] if min(n_pos, n_neg) >= K
+                      else _suppressed())  # F1 of always-high is 2 * positives / (2 * positives + negatives)
+    return {
+        "n_people": _count(int(table.loc[part == _TEST, "group_id"].nunique())),
+        "scored_rows": {"main": _count(len(main)), "realistic": _count(len(v)), "arousal_cut": _count(len(arousal))},
+        "main": _pooled_k(main, threshold),
+        "confusion_matrix": _confusion(main["y"].to_numpy(), main["proba"].to_numpy(), threshold),
+        "scheduled_only": _pooled_k(scheduled, threshold),
+        "realistic": _pooled_k(v, threshold),
+        "arousal_cut_scores": _pooled_k(arousal, threshold),
+        **_motion_rates(v, threshold, has_motion),
+        "baseline_always_high": {"balanced_accuracy": 0.5, "f1_class1": always_high_f1},
+    }
+
+
+def test_table(test_scores: dict) -> pd.DataFrame:
+    """The test result as a table: one row per scope of test_evaluate and the always-high baseline, with balanced
+    accuracy, F1 of class 1, ROC-AUC and PR-AUC. The false-positive rates are for the main rows (cut class-0 rows),
+    so only the main row holds them. A suppressed value reads "<10", as in split_report_table."""
+    def cells(block: dict, *extra) -> tuple:
+        return (tuple(_split_cell(block[m]) for m in ("balanced_accuracy", "f1_class1", "roc_auc", "pr_auc"))
+                + tuple(_split_cell(x) for x in extra))
+
+    fp_high, fp_low = test_scores["false_positive_rate_high_motion"], test_scores["false_positive_rate_low_motion"]
+    rows = {label: cells(test_scores[key], *((fp_high, fp_low) if key == "main" else (None, None)))
+            for label, key in _TEST_ROWS}
+    base = test_scores["baseline_always_high"]
+    rows["baseline (always high)"] = cells({"balanced_accuracy": base["balanced_accuracy"],
+                                            "f1_class1": base["f1_class1"], "roc_auc": None, "pr_auc": None},
+                                           None, None)
+    return _frame(rows, "scope", _TEST_COLUMNS)

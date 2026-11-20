@@ -32,3 +32,4 @@ __pycache__/
 
 # Notebook backups written by src/format_notebook.py
 *.bak-*
+pipeline/.sync_state.json
