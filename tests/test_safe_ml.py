@@ -16,6 +16,7 @@ from sklearn.base import BaseEstimator
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 import safe_ml as sm  # noqa: E402
+import sensor_features as sf  # noqa: E402
 
 
 def synthetic(n=600, seed=0):
@@ -1082,6 +1083,30 @@ def test_feature_sets_and_the_pre_only_set(feature_tree, tmp_path):
     assert all(c.endswith(("_pre", "_early", "_pre_s", "_early_s")) for c in pre)
     assert not any(c.startswith(("missing_", "err_")) or "post" in c for c in pre)
     assert sm.feature_sets(["a_pre", "b", "hour", "in_middle"]) == {"all": ["a_pre", "b"], "pre_only": ["a_pre"]}
+
+
+def test_step7_table_has_the_causal_and_app_lite_columns_and_no_leaks(feature_tree, tmp_path):
+    window = sm.build_features(feature_tree, tmp_path / "window" / "features.parquet", n_jobs=1, chunk_size=20)
+    res = sm.build_features(feature_tree, tmp_path / "step7" / "features.parquet", n_jobs=1, chunk_size=20,
+                            kind="step7")
+    out = Path(res["out_path"])
+    df = pd.read_parquet(out)
+    assert sorted(df["event_idx"]) == sorted(pd.read_parquet(window["out_path"])["event_idx"])
+    cols = set(df.columns)
+    assert set(sf.APP_LITE_KEYS) <= cols
+    assert set(sf.step7_features(None, None)) <= cols  # the causal pre columns, under their original names
+    assert not [c for c in cols if c.endswith(("_all", "_post"))]
+    assert df["lite_hr_mean_pre"].notna().any()
+    assert res["n_written"] == window["n_written"] and res["n_errors"] == window["n_errors"]
+    text = repr(res)
+    for leak in _leak_strings():
+        assert leak not in text and leak.encode() not in out.read_bytes(), leak
+
+
+def test_a_bad_feature_kind_raises_before_any_io(feature_tree, tmp_path):
+    with pytest.raises(ValueError):
+        sm.build_features(feature_tree, tmp_path / "bad" / "features.parquet", n_jobs=1, kind="shallow")
+    assert not (tmp_path / "bad").exists()
 
 
 def test_cached_parts_are_reused_and_a_code_change_redoes_them(tmp_path, monkeypatch):
@@ -3080,3 +3105,160 @@ def test_export_model_bundle_drops_train_groups_and_writes_card(tmp_path, monkey
     assert list(out.parent.glob(".*.tmp")) == []
     with pytest.raises(ValueError, match="never written under data/ or reports/"):
         sm.export_model_bundle(model, report, data / "bundle.zip", data_dir=data)
+
+
+# ---------------------------------------------------------------------------
+# Step 6: deviation detector (side experiment, CV only)
+# ---------------------------------------------------------------------------
+STEP6_PEOPLE = 60
+
+
+def _step6_raw(n_people=STEP6_PEOPLE, rows=24, seed=3):
+    """A raw D3 table (person baselines added, nothing dropped) with a TWO-SIDED effect: heart rate follows arousal
+    in both directions around 50, on top of a per-person level and exertion. Returns (raw, split)."""
+    frame = _step4_frame(n_people=n_people, rows=rows, seed=seed)
+    rng = np.random.default_rng(seed + 1)
+    n = len(frame)
+    a = frame["arousal"].to_numpy(dtype=float)
+    motion = frame["motion_active_frac_pre"].to_numpy()
+    level = rng.normal(0, 8, n_people)[np.repeat(np.arange(n_people), rows)]
+    frame["hrm_v1_mean_pre"] = 70 + level + 0.8 * (a - 50) + 20 * motion + rng.normal(0, 4, n)
+    frame["ppg_hr_mean_pre"] = frame["hrm_v1_mean_pre"] + rng.normal(0, 3, n)
+    frame["ppg_rmssd_pre"] = rng.normal(40, 8, n)
+    frame["motion_linmag_mean_pre"] = motion + rng.normal(0, 0.05, n)
+    frame["motion_linmag_mean_early"] = motion + rng.normal(0, 0.05, n)
+    frame["pressure_v1_slope_pre"] = rng.normal(0, 1, n)  # centred by D3, but neither heart rate nor motion
+    frame, _ = sm.add_person_baseline(frame, sm.person_baseline_columns(frame.columns))
+    prepared, _ = sm.prepare_step4(frame)
+    return frame, sm.make_split(prepared)
+
+
+@pytest.fixture(scope="module")
+def step6_data():
+    raw, split = _step6_raw()
+    return raw, split, sm.run_step6(raw, split, n_jobs=1)
+
+
+def test_prepare_step6_labels_both_variants_and_drops_poor_coverage_without_reading_valence():
+    df = pd.DataFrame({"group_id": [1] * 9,
+                       "arousal": [20, 39, 40, 50, 60, 61, 80, np.nan, 90],
+                       "cov_ACC": [1.0] * 8 + [0.5]})  # the last row has poor coverage; no valence column at all
+    a, counts_a = sm.prepare_step6(df, keep_50=False)
+    b, counts_b = sm.prepare_step6(df, keep_50=True)
+    assert a["label_dev"].tolist() == [1, 1, 0, 0, 1, 1]
+    assert a["dev_tail"].tolist() == ["low", "low", "neutral", "neutral", "high", "high"]
+    assert b["label_dev"].tolist() == [1, 1, 0, 0, 0, 1, 1]
+    assert b["is_50"].tolist() == [False, False, False, True, False, False, False]
+    assert counts_b["dropped_coverage"] == "suppressed" and isinstance(counts_a["rows_in"], str)  # all under K
+    assert "label_high" not in a.columns  # make_labels is not used
+
+
+def test_abs_deviation_adds_absolute_values_and_the_training_fold_excess():
+    from sklearn.exceptions import NotFittedError
+
+    rng = np.random.default_rng(0)
+    m = rng.normal(0, 1, 400)
+    noise = rng.normal(0, 0.1, 400)
+    X = pd.DataFrame({"h_pdev": 2 * m + noise, "m_pdev": m, "x_pdev": rng.normal(0, 1, 400)})
+    step = sm.AbsDeviation(["x_pdev", "h_pdev"], ["h_pdev"], ["m_pdev"])
+    with pytest.raises(NotFittedError):
+        step.transform(X)
+    out = step.fit(X.iloc[:300]).transform(X.iloc[300:])
+    assert sm.AbsDeviation.new_names(["x_pdev", "h_pdev"], ["h_pdev"]) == ["x_pdev_abs", "h_pdev_abs",
+                                                                             "h_pdev_excess_abs"]
+    np.testing.assert_allclose(out["x_pdev_abs"], X["x_pdev"].iloc[300:].abs())
+    np.testing.assert_allclose(out["h_pdev_excess_abs"], np.abs(noise[300:]), atol=0.05)
+    assert list(out.columns[:3]) == list(X.columns)  # the input columns are kept
+    with pytest.raises(ValueError):
+        sm.AbsDeviation([], [], []).fit(X)
+
+
+def test_step6_columns_take_heart_rate_and_motion_pdev_only(step6_data):
+    raw, _, _ = step6_data
+    features = sm.feature_set(raw.columns, "pre_d3")["features"]
+    cols = sm.step6_columns(features)
+    assert "hrm_v1_mean_pre_pdev" in cols["abs_cols"] and "motion_linmag_mean_early_pdev" in cols["abs_cols"]
+    assert "pressure_v1_slope_pre_pdev" not in cols["abs_cols"]
+    assert set(cols["hr_pdev"]) == {"hrm_v1_mean_pre_pdev", "ppg_hr_mean_pre_pdev", "ppg_rmssd_pre_pdev"}
+    assert all(c.endswith("_pdev") and c.startswith("motion_") for c in cols["motion_pdev"])
+    with pytest.raises(ValueError):
+        sm.step6_columns(sm.feature_set(raw.columns, "pre")["features"])
+
+
+def test_run_step6_structure_and_the_abs_features_catch_both_tails(step6_data):
+    raw, _, rep = step6_data
+    json.dumps(rep)  # plain JSON types only
+    assert set(rep["variants"]) == {"a_exclude_50", "b_50_as_neutral"}
+    features = sm.feature_set(raw.columns, "pre_d3")["features"]
+    assert not {"label_dev", "dev_tail", "is_50", "arousal", "valence", "label_high"} & set(features)
+    assert rep["features"]["n_abs_added"] == len(rep["features"]["abs_columns"]) > 0
+    for vname, var in rep["variants"].items():
+        assert set(var["models"]) == {"lr_l1_C0.1", "lr_l1_C0.1_abs", "hgb_abs"}
+        sh = var["class_shares"]
+        assert abs(sh["share_low_tail"] + sh["share_high_tail"] + sh["share_neutral"] - 1) < 1e-3
+        assert abs(sh["share_class1"] - sh["share_low_tail"] - sh["share_high_tail"]) < 1e-3
+        assert var["baseline_always_class1"]["balanced_accuracy"]["mean"] == 0.5
+        for name, m in var["models"].items():
+            assert "error" not in m, (vname, name, m)
+            assert 0.0 < m["threshold"] < 1.0 and len(m["balanced_accuracy"]["per_fold"]) == 5
+            assert m["n_features"] == rep["features"]["n_pre_d3"] + (rep["features"]["n_abs_added"]
+                                                                       if m["abs_features"] else 0)
+            for key in ("recall_low_tail", "recall_high_tail", "false_positive_rate_neutral"):
+                assert set(m[key]) == {"rate", "n_rows"}
+            assert m["high_motion_rule"] == "ge_p75"
+        plain, with_abs = var["models"]["lr_l1_C0.1"], var["models"]["lr_l1_C0.1_abs"]
+        assert with_abs["roc_auc"]["mean"] > plain["roc_auc"]["mean"] + 0.1  # a linear model needs |deviation|
+        assert with_abs["recall_low_tail"]["rate"] > 0.5 and with_abs["recall_high_tail"]["rate"] > 0.5
+    a, b = rep["variants"]["a_exclude_50"], rep["variants"]["b_50_as_neutral"]
+    assert a["class_shares"]["share_exact_50"] == 0.0 and b["class_shares"]["share_exact_50"] > 0
+    assert a["models"]["hgb_abs"]["false_positive_rate_exact_50"] is None
+    assert set(b["models"]["hgb_abs"]["false_positive_rate_exact_50"]) == {"rate", "n_rows"}
+    assert rep["people_not_in_split"] == 0
+
+
+def test_run_step6_never_uses_the_test_people(step6_data):
+    raw, split, base = step6_data
+    test_rows = raw["group_id"].isin(split.loc[split["part"] == "test", "group_id"])
+    changed = raw.copy()  # the test people get random features and other answers
+    num = [c for c in sm.feature_set(raw.columns, "pre_d3")["features"]]
+    changed.loc[test_rows, num] = np.random.default_rng(5).normal(0, 1000, (int(test_rows.sum()), len(num)))
+    changed.loc[test_rows, "arousal"] = 100 - changed.loc[test_rows, "arousal"]
+    extra = raw.loc[raw["group_id"] == raw["group_id"].iloc[0]].assign(group_id=99991)  # a person the split lacks
+    other = sm.run_step6(pd.concat([changed, extra], ignore_index=True), split, n_jobs=1)
+    assert other["people_not_in_split"] == "suppressed"  # one person: counted, under K
+    for vname, var in base["variants"].items():
+        assert other["variants"][vname]["class_shares"] == var["class_shares"]
+        for name, m in var["models"].items():
+            for key in ("threshold", "confusion_matrix", "recall_low_tail", "recall_high_tail", *STEP4_METRICS):
+                assert other["variants"][vname]["models"][name][key] == m[key], (vname, name, key)
+
+
+def test_write_step6_report_has_no_row_values_and_reads_the_main_model_back(step6_data, tmp_path, monkeypatch):
+    raw, _, rep = step6_data
+    monkeypatch.setattr(sm, "REPORTS", tmp_path)
+    assert sm.main_model_context() is None
+    (tmp_path / "model_comparison.json").write_text(json.dumps({
+        "chosen": {"family": "logistic_regression", "candidate": "l1 C=0.1"},
+        "family_best": {"logistic_regression": {"balanced_accuracy": {"mean": 0.6115, "std": 0.0249},
+                                                "roc_auc": 0.6499, "f1_class1": 0.6793, "threshold": 0.52,
+                                                "fp_high_motion": 0.7082, "fp_low_motion": 0.2891}}}))
+    ctx = sm.main_model_context()
+    assert ctx["balanced_accuracy"]["mean"] == 0.6115 and ctx["candidate"] == "l1 C=0.1"
+    rep = {**rep, "main_model_cv": ctx}
+    json_path, md_path = sm.write_step6_report(rep, "step6_test")
+    text = md_path.read_text()
+    assert "0.6115 ± 0.0249" in text and sm._DEV_VERDICT_TODO in text
+    assert "always class 1" in text and "a_exclude_50" in text and "b_50_as_neutral" in text
+    table = sm.step6_table(rep)
+    assert len(table) == 2 * (3 + 1) and list(table.columns) == list(sm._DEV_COLUMNS)
+    _, md_path = sm.write_step6_report(rep, "step6_test", verdict=["Line one.", "Line two."])
+    assert "Line two." in md_path.read_text() and sm._DEV_VERDICT_TODO not in md_path.read_text()
+    ids = {int(g) for g in raw["group_id"].unique()}
+    for path in (json_path, md_path):
+        body = path.read_text()
+        tokens = {int(t) for t in re.findall(r"(?<![\d.])\d+(?![\d.])", body)}  # integer tokens only
+        assert not ids & tokens, path.name
+        for leak in _leak_strings():
+            assert leak not in body, leak
+        for value in raw["hrm_v1_mean_pre"].round(4).astype(str).tolist()[:200]:  # no feature value is copied
+            assert value not in body

@@ -1,0 +1,844 @@
+{
+  "experiment": "step6 deviation detector (side experiment, CV only; test people never used)",
+  "label": {
+    "class1": "arousal < 40 or > 60",
+    "class0": "arousal in [40, 60]",
+    "valence": "not used"
+  },
+  "tune_metric": "balanced_accuracy",
+  "people_not_in_split": 0,
+  "features": {
+    "n_pre_d3": 87,
+    "n_abs_added": 28,
+    "abs_columns": [
+      "motion_linmag_mean_pre_pdev_abs",
+      "motion_linmag_std_pre_pdev_abs",
+      "motion_linmag_p90_pre_pdev_abs",
+      "motion_active_frac_pre_pdev_abs",
+      "motion_gyro_mean_pre_pdev_abs",
+      "motion_gyro_std_pre_pdev_abs",
+      "motion_wrist_z_mean_pre_pdev_abs",
+      "motion_wrist_z_std_pre_pdev_abs",
+      "motion_linmag_mean_early_pdev_abs",
+      "motion_linmag_std_early_pdev_abs",
+      "motion_linmag_p90_early_pdev_abs",
+      "motion_active_frac_early_pdev_abs",
+      "motion_gyro_mean_early_pdev_abs",
+      "motion_gyro_std_early_pdev_abs",
+      "motion_wrist_z_mean_early_pdev_abs",
+      "motion_wrist_z_std_early_pdev_abs",
+      "hrm_v1_mean_pre_pdev_abs",
+      "hrm_v1_std_pre_pdev_abs",
+      "ppg_hr_mean_pre_pdev_abs",
+      "ppg_hr_std_pre_pdev_abs",
+      "ppg_sdnn_pre_pdev_abs",
+      "ppg_rmssd_pre_pdev_abs",
+      "ppg_pnn50_pre_pdev_abs",
+      "ppg_valid_ibi_frac_pre_pdev_abs",
+      "ppg_n_beats_pre_pdev_abs",
+      "hrm_v1_mean_pre_pdev_excess_abs",
+      "ppg_hr_mean_pre_pdev_excess_abs",
+      "ppg_rmssd_pre_pdev_excess_abs"
+    ],
+    "caveat": "per-person baselines use each person's whole data (retrospective), as in D3"
+  },
+  "variants": {
+    "a_exclude_50": {
+      "keep_exact_50": false,
+      "prepare_counts": {
+        "rows_in": 15100,
+        "dropped_label_nan": 3957,
+        "dropped_coverage": 368,
+        "rows_out": 10775
+      },
+      "n_folds": 5,
+      "class_shares": {
+        "n_rows": 10775,
+        "n_people": 130,
+        "share_class1": 0.7843,
+        "share_low_tail": 0.2021,
+        "share_high_tail": 0.5822,
+        "share_neutral": 0.2157,
+        "share_exact_50": 0.0
+      },
+      "baseline_always_class1": {
+        "balanced_accuracy": {
+          "mean": 0.5,
+          "std": 0.0,
+          "per_fold": [
+            0.5,
+            0.5,
+            0.5,
+            0.5,
+            0.5
+          ]
+        },
+        "f1_class1": {
+          "mean": 0.8793,
+          "std": 0.0175,
+          "per_fold": [
+            0.866,
+            0.8895,
+            0.8554,
+            0.8912,
+            0.8944
+          ]
+        },
+        "pr_auc": {
+          "mean": 0.7849,
+          "std": 0.0276,
+          "per_fold": [
+            0.7637,
+            0.801,
+            0.7473,
+            0.8037,
+            0.8089
+          ]
+        }
+      },
+      "models": {
+        "lr_l1_C0.1": {
+          "threshold": 0.52,
+          "f1_class1": {
+            "mean": 0.6007,
+            "std": 0.0625,
+            "per_fold": [
+              0.6244,
+              0.533,
+              0.6524,
+              0.5345,
+              0.6594
+            ]
+          },
+          "balanced_accuracy": {
+            "mean": 0.5552,
+            "std": 0.0474,
+            "per_fold": [
+              0.6158,
+              0.5006,
+              0.577,
+              0.5142,
+              0.5685
+            ]
+          },
+          "f1_macro": {
+            "mean": 0.4798,
+            "std": 0.0574,
+            "per_fold": [
+              0.531,
+              0.4163,
+              0.5321,
+              0.4212,
+              0.4982
+            ]
+          },
+          "accuracy": {
+            "mean": 0.5091,
+            "std": 0.062,
+            "per_fold": [
+              0.5496,
+              0.4396,
+              0.5631,
+              0.4434,
+              0.55
+            ]
+          },
+          "pr_auc": {
+            "mean": 0.8279,
+            "std": 0.0243,
+            "per_fold": [
+              0.8528,
+              0.7934,
+              0.8125,
+              0.8395,
+              0.8412
+            ]
+          },
+          "roc_auc": {
+            "mean": 0.57,
+            "std": 0.0607,
+            "per_fold": [
+              0.6353,
+              0.4759,
+              0.6036,
+              0.5523,
+              0.5828
+            ]
+          },
+          "confusion_matrix": {
+            "labels": [
+              "0",
+              "1"
+            ],
+            "counts": [
+              [
+                1484,
+                840
+              ],
+              [
+                4434,
+                4017
+              ]
+            ]
+          },
+          "recall_low_tail": {
+            "rate": 0.3618,
+            "n_rows": 2178
+          },
+          "recall_high_tail": {
+            "rate": 0.5147,
+            "n_rows": 6273
+          },
+          "false_positive_rate_neutral": {
+            "rate": 0.3614,
+            "n_rows": 2324
+          },
+          "false_positive_rate_exact_50": null,
+          "false_positive_rate_high_motion": 0.4934,
+          "false_positive_rate_low_motion": 0.3228,
+          "n_high_motion_rows": 527,
+          "n_low_motion_rows": 1797,
+          "n_motion_nan_rows": 0,
+          "high_motion_rule": "ge_p75",
+          "size_kb": 14.4,
+          "latency_ms_per_sample": 4.022,
+          "abs_features": false,
+          "n_features": 87,
+          "fit_seconds": 17.385
+        },
+        "lr_l1_C0.1_abs": {
+          "threshold": 0.53,
+          "f1_class1": {
+            "mean": 0.5679,
+            "std": 0.0623,
+            "per_fold": [
+              0.5827,
+              0.4942,
+              0.6262,
+              0.5113,
+              0.6251
+            ]
+          },
+          "balanced_accuracy": {
+            "mean": 0.5556,
+            "std": 0.0468,
+            "per_fold": [
+              0.6195,
+              0.5088,
+              0.5812,
+              0.5127,
+              0.5558
+            ]
+          },
+          "f1_macro": {
+            "mean": 0.4652,
+            "std": 0.0564,
+            "per_fold": [
+              0.5128,
+              0.4027,
+              0.5235,
+              0.4102,
+              0.4767
+            ]
+          },
+          "accuracy": {
+            "mean": 0.4863,
+            "std": 0.0596,
+            "per_fold": [
+              0.5229,
+              0.4167,
+              0.5456,
+              0.4275,
+              0.5188
+            ]
+          },
+          "pr_auc": {
+            "mean": 0.8283,
+            "std": 0.0215,
+            "per_fold": [
+              0.8455,
+              0.7988,
+              0.8124,
+              0.8379,
+              0.8467
+            ]
+          },
+          "roc_auc": {
+            "mean": 0.5683,
+            "std": 0.0611,
+            "per_fold": [
+              0.6322,
+              0.4757,
+              0.6028,
+              0.5423,
+              0.5886
+            ]
+          },
+          "confusion_matrix": {
+            "labels": [
+              "0",
+              "1"
+            ],
+            "counts": [
+              [
+                1584,
+                740
+              ],
+              [
+                4780,
+                3671
+              ]
+            ]
+          },
+          "recall_low_tail": {
+            "rate": 0.3356,
+            "n_rows": 2178
+          },
+          "recall_high_tail": {
+            "rate": 0.4687,
+            "n_rows": 6273
+          },
+          "false_positive_rate_neutral": {
+            "rate": 0.3184,
+            "n_rows": 2324
+          },
+          "false_positive_rate_exact_50": null,
+          "false_positive_rate_high_motion": 0.4345,
+          "false_positive_rate_low_motion": 0.2844,
+          "n_high_motion_rows": 527,
+          "n_low_motion_rows": 1797,
+          "n_motion_nan_rows": 0,
+          "high_motion_rule": "ge_p75",
+          "size_kb": 20.6,
+          "latency_ms_per_sample": 11.223,
+          "abs_features": true,
+          "n_features": 115,
+          "fit_seconds": 23.4726
+        },
+        "hgb_abs": {
+          "threshold": 0.57,
+          "f1_class1": {
+            "mean": 0.7067,
+            "std": 0.0231,
+            "per_fold": [
+              0.7176,
+              0.669,
+              0.7226,
+              0.724,
+              0.7001
+            ]
+          },
+          "balanced_accuracy": {
+            "mean": 0.5217,
+            "std": 0.0155,
+            "per_fold": [
+              0.5351,
+              0.5016,
+              0.5252,
+              0.5099,
+              0.5367
+            ]
+          },
+          "f1_macro": {
+            "mean": 0.5011,
+            "std": 0.021,
+            "per_fold": [
+              0.522,
+              0.471,
+              0.52,
+              0.4933,
+              0.4991
+            ]
+          },
+          "accuracy": {
+            "mean": 0.5862,
+            "std": 0.025,
+            "per_fold": [
+              0.6021,
+              0.5451,
+              0.6055,
+              0.5984,
+              0.5797
+            ]
+          },
+          "pr_auc": {
+            "mean": 0.7962,
+            "std": 0.0254,
+            "per_fold": [
+              0.7865,
+              0.7981,
+              0.7603,
+              0.8066,
+              0.8293
+            ]
+          },
+          "roc_auc": {
+            "mean": 0.5224,
+            "std": 0.024,
+            "per_fold": [
+              0.5429,
+              0.4884,
+              0.5285,
+              0.5078,
+              0.5442
+            ]
+          },
+          "confusion_matrix": {
+            "labels": [
+              "0",
+              "1"
+            ],
+            "counts": [
+              [
+                938,
+                1386
+              ],
+              [
+                3069,
+                5382
+              ]
+            ]
+          },
+          "recall_low_tail": {
+            "rate": 0.6061,
+            "n_rows": 2178
+          },
+          "recall_high_tail": {
+            "rate": 0.6475,
+            "n_rows": 6273
+          },
+          "false_positive_rate_neutral": {
+            "rate": 0.5964,
+            "n_rows": 2324
+          },
+          "false_positive_rate_exact_50": null,
+          "false_positive_rate_high_motion": 0.7211,
+          "false_positive_rate_low_motion": 0.5598,
+          "n_high_motion_rows": 527,
+          "n_low_motion_rows": 1797,
+          "n_motion_nan_rows": 0,
+          "high_motion_rule": "ge_p75",
+          "size_kb": 629.3,
+          "latency_ms_per_sample": 12.116,
+          "abs_features": true,
+          "n_features": 115,
+          "fit_seconds": 8.8832
+        }
+      }
+    },
+    "b_50_as_neutral": {
+      "keep_exact_50": true,
+      "prepare_counts": {
+        "rows_in": 15100,
+        "dropped_label_nan": 0,
+        "dropped_coverage": 517,
+        "rows_out": 14583
+      },
+      "n_folds": 5,
+      "class_shares": {
+        "n_rows": 14583,
+        "n_people": 130,
+        "share_class1": 0.5795,
+        "share_low_tail": 0.1494,
+        "share_high_tail": 0.4302,
+        "share_neutral": 0.4205,
+        "share_exact_50": 0.2611
+      },
+      "baseline_always_class1": {
+        "balanced_accuracy": {
+          "mean": 0.5,
+          "std": 0.0,
+          "per_fold": [
+            0.5,
+            0.5,
+            0.5,
+            0.5,
+            0.5
+          ]
+        },
+        "f1_class1": {
+          "mean": 0.7347,
+          "std": 0.0337,
+          "per_fold": [
+            0.7168,
+            0.7538,
+            0.6867,
+            0.7431,
+            0.7733
+          ]
+        },
+        "pr_auc": {
+          "mean": 0.5816,
+          "std": 0.0418,
+          "per_fold": [
+            0.5586,
+            0.6049,
+            0.5228,
+            0.5912,
+            0.6304
+          ]
+        }
+      },
+      "models": {
+        "lr_l1_C0.1": {
+          "threshold": 0.48,
+          "f1_class1": {
+            "mean": 0.5885,
+            "std": 0.1081,
+            "per_fold": [
+              0.6107,
+              0.4194,
+              0.5732,
+              0.623,
+              0.716
+            ]
+          },
+          "balanced_accuracy": {
+            "mean": 0.5162,
+            "std": 0.0214,
+            "per_fold": [
+              0.5168,
+              0.4893,
+              0.5165,
+              0.5096,
+              0.5489
+            ]
+          },
+          "f1_macro": {
+            "mean": 0.5068,
+            "std": 0.0335,
+            "per_fold": [
+              0.5138,
+              0.4529,
+              0.5137,
+              0.5084,
+              0.5454
+            ]
+          },
+          "accuracy": {
+            "mean": 0.5307,
+            "std": 0.0549,
+            "per_fold": [
+              0.5331,
+              0.4549,
+              0.521,
+              0.5351,
+              0.6094
+            ]
+          },
+          "pr_auc": {
+            "mean": 0.6041,
+            "std": 0.06,
+            "per_fold": [
+              0.5747,
+              0.6007,
+              0.5331,
+              0.6165,
+              0.6954
+            ]
+          },
+          "roc_auc": {
+            "mean": 0.5213,
+            "std": 0.0338,
+            "per_fold": [
+              0.5162,
+              0.4841,
+              0.5149,
+              0.5147,
+              0.5767
+            ]
+          },
+          "confusion_matrix": {
+            "labels": [
+              "0",
+              "1"
+            ],
+            "counts": [
+              [
+                2608,
+                3524
+              ],
+              [
+                3324,
+                5127
+              ]
+            ]
+          },
+          "recall_low_tail": {
+            "rate": 0.4982,
+            "n_rows": 2178
+          },
+          "recall_high_tail": {
+            "rate": 0.6443,
+            "n_rows": 6273
+          },
+          "false_positive_rate_neutral": {
+            "rate": 0.5747,
+            "n_rows": 6132
+          },
+          "false_positive_rate_exact_50": {
+            "rate": 0.5691,
+            "n_rows": 3808
+          },
+          "false_positive_rate_high_motion": 0.728,
+          "false_positive_rate_low_motion": 0.5279,
+          "n_high_motion_rows": 1434,
+          "n_low_motion_rows": 4698,
+          "n_motion_nan_rows": 0,
+          "high_motion_rule": "ge_p75",
+          "size_kb": 14.4,
+          "latency_ms_per_sample": 3.85,
+          "abs_features": false,
+          "n_features": 87,
+          "fit_seconds": 22.7188
+        },
+        "lr_l1_C0.1_abs": {
+          "threshold": 0.48,
+          "f1_class1": {
+            "mean": 0.5831,
+            "std": 0.1035,
+            "per_fold": [
+              0.6046,
+              0.427,
+              0.5615,
+              0.6094,
+              0.7129
+            ]
+          },
+          "balanced_accuracy": {
+            "mean": 0.5137,
+            "std": 0.0208,
+            "per_fold": [
+              0.5156,
+              0.4954,
+              0.513,
+              0.4973,
+              0.5472
+            ]
+          },
+          "f1_macro": {
+            "mean": 0.5049,
+            "std": 0.0309,
+            "per_fold": [
+              0.5134,
+              0.4592,
+              0.5115,
+              0.4963,
+              0.544
+            ]
+          },
+          "accuracy": {
+            "mean": 0.5273,
+            "std": 0.052,
+            "per_fold": [
+              0.5305,
+              0.4611,
+              0.5166,
+              0.5217,
+              0.6065
+            ]
+          },
+          "pr_auc": {
+            "mean": 0.6023,
+            "std": 0.0598,
+            "per_fold": [
+              0.5746,
+              0.6048,
+              0.5349,
+              0.6001,
+              0.6971
+            ]
+          },
+          "roc_auc": {
+            "mean": 0.5197,
+            "std": 0.033,
+            "per_fold": [
+              0.5151,
+              0.4902,
+              0.5163,
+              0.5014,
+              0.5756
+            ]
+          },
+          "confusion_matrix": {
+            "labels": [
+              "0",
+              "1"
+            ],
+            "counts": [
+              [
+                2649,
+                3483
+              ],
+              [
+                3416,
+                5035
+              ]
+            ]
+          },
+          "recall_low_tail": {
+            "rate": 0.5069,
+            "n_rows": 2178
+          },
+          "recall_high_tail": {
+            "rate": 0.6267,
+            "n_rows": 6273
+          },
+          "false_positive_rate_neutral": {
+            "rate": 0.568,
+            "n_rows": 6132
+          },
+          "false_positive_rate_exact_50": {
+            "rate": 0.5678,
+            "n_rows": 3808
+          },
+          "false_positive_rate_high_motion": 0.7155,
+          "false_positive_rate_low_motion": 0.523,
+          "n_high_motion_rows": 1434,
+          "n_low_motion_rows": 4698,
+          "n_motion_nan_rows": 0,
+          "high_motion_rule": "ge_p75",
+          "size_kb": 20.6,
+          "latency_ms_per_sample": 10.88,
+          "abs_features": true,
+          "n_features": 115,
+          "fit_seconds": 30.3588
+        },
+        "hgb_abs": {
+          "threshold": 0.48,
+          "f1_class1": {
+            "mean": 0.6157,
+            "std": 0.0218,
+            "per_fold": [
+              0.6158,
+              0.6046,
+              0.5875,
+              0.6254,
+              0.6454
+            ]
+          },
+          "balanced_accuracy": {
+            "mean": 0.5163,
+            "std": 0.0067,
+            "per_fold": [
+              0.5145,
+              0.5106,
+              0.5255,
+              0.5102,
+              0.5209
+            ]
+          },
+          "f1_macro": {
+            "mean": 0.5143,
+            "std": 0.0064,
+            "per_fold": [
+              0.5099,
+              0.5103,
+              0.5216,
+              0.5089,
+              0.5209
+            ]
+          },
+          "accuracy": {
+            "mean": 0.5364,
+            "std": 0.0099,
+            "per_fold": [
+              0.5328,
+              0.5285,
+              0.5307,
+              0.5365,
+              0.5533
+            ]
+          },
+          "pr_auc": {
+            "mean": 0.6012,
+            "std": 0.0451,
+            "per_fold": [
+              0.5765,
+              0.6287,
+              0.5413,
+              0.602,
+              0.6576
+            ]
+          },
+          "roc_auc": {
+            "mean": 0.5238,
+            "std": 0.0068,
+            "per_fold": [
+              0.5261,
+              0.518,
+              0.5307,
+              0.5152,
+              0.5289
+            ]
+          },
+          "confusion_matrix": {
+            "labels": [
+              "0",
+              "1"
+            ],
+            "counts": [
+              [
+                2401,
+                3731
+              ],
+              [
+                3034,
+                5417
+              ]
+            ]
+          },
+          "recall_low_tail": {
+            "rate": 0.596,
+            "n_rows": 2178
+          },
+          "recall_high_tail": {
+            "rate": 0.6566,
+            "n_rows": 6273
+          },
+          "false_positive_rate_neutral": {
+            "rate": 0.6084,
+            "n_rows": 6132
+          },
+          "false_positive_rate_exact_50": {
+            "rate": 0.6053,
+            "n_rows": 3808
+          },
+          "false_positive_rate_high_motion": 0.7699,
+          "false_positive_rate_low_motion": 0.5592,
+          "n_high_motion_rows": 1434,
+          "n_low_motion_rows": 4698,
+          "n_motion_nan_rows": 0,
+          "high_motion_rule": "ge_p75",
+          "size_kb": 333.3,
+          "latency_ms_per_sample": 11.632,
+          "abs_features": true,
+          "n_features": 115,
+          "fit_seconds": 8.8834
+        }
+      }
+    }
+  },
+  "main_model_cv": {
+    "source": "reports/model_comparison.json (Step 4c, not recomputed)",
+    "family": "logistic_regression",
+    "candidate": "l1 C=0.1",
+    "task": "high vs low arousal (square cut, exact 50 left out)",
+    "balanced_accuracy": {
+      "mean": 0.6115,
+      "std": 0.0249,
+      "per_fold": [
+        0.6469,
+        0.6269,
+        0.5886,
+        0.5912,
+        0.6037
+      ]
+    },
+    "roc_auc": 0.6499,
+    "f1_class1": 0.6793,
+    "threshold": 0.52,
+    "fp_high_motion": 0.7082,
+    "fp_low_motion": 0.2891
+  }
+}

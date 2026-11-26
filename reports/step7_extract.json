@@ -1,0 +1,12 @@
+{
+  "n_candidates": 17418,
+  "n_processed": 17418,
+  "n_written": 17418,
+  "n_errors": {},
+  "n_chunks_recorded": 18,
+  "n_chunks_retry_pending": 0,
+  "n_groups": 151,
+  "n_folders": 152,
+  "out_path": "/home/orion/Work/thelpy/uni-ml-project/data/processed/features_step7.parquet",
+  "seconds": 808.2
+}

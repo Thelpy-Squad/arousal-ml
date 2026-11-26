@@ -1,0 +1,1856 @@
+{
+  "device": {
+    "model": "SM-L325F",
+    "manufacturer": "samsung",
+    "sdkInt": 36,
+    "release": "16",
+    "fingerprint": "samsung\/fresh8usxx\/fresh8us:16\/BP2A.250325.020\/L325FXXU3AZB4:user\/release-keys"
+  },
+  "startedAt": "2026-11-25T15:13:06.022390Z",
+  "finishedAt": "2026-11-25T15:34:19.845918Z",
+  "secondsPerSensor": 60,
+  "androidSensors": [
+    {
+      "type": 1,
+      "stringType": "android.sensor.accelerometer",
+      "name": "LSM6DSV Accelerometer",
+      "vendor": "STM",
+      "version": 1,
+      "minDelayUs": 10000,
+      "maxDelayUs": 160000,
+      "reportingMode": 0,
+      "isWakeUp": false,
+      "maxRange": 78.45320129394531,
+      "resolution": 0.002394201699644327,
+      "powerMa": 0.25,
+      "fifoMaxEventCount": 300,
+      "requiredPermission": null
+    },
+    {
+      "type": 4,
+      "stringType": "android.sensor.gyroscope",
+      "name": "LSM6DSO Gyroscope",
+      "vendor": "STM",
+      "version": 1,
+      "minDelayUs": 10000,
+      "maxDelayUs": 160000,
+      "reportingMode": 0,
+      "isWakeUp": false,
+      "maxRange": 17.453641891479492,
+      "resolution": 0.0012217304902151227,
+      "powerMa": 0.07000000029802322,
+      "fifoMaxEventCount": 0,
+      "requiredPermission": null
+    },
+    {
+      "type": 69657,
+      "stringType": "com.samsung.sensor.accelerometer_32g",
+      "name": "LSM6DSO Accelerometer 32G",
+      "vendor": "STM",
+      "version": 1,
+      "minDelayUs": 10000,
+      "maxDelayUs": 160000,
+      "reportingMode": 0,
+      "isWakeUp": false,
+      "maxRange": 313.81280517578125,
+      "resolution": 0.009576806798577309,
+      "powerMa": 0.25,
+      "fifoMaxEventCount": 0,
+      "requiredPermission": null
+    },
+    {
+      "type": 6,
+      "stringType": "android.sensor.pressure",
+      "name": "LPS28DFW5 Barometer",
+      "vendor": "STM",
+      "version": 1,
+      "minDelayUs": 100000,
+      "maxDelayUs": 1000000,
+      "reportingMode": 0,
+      "isWakeUp": false,
+      "maxRange": 1013.25,
+      "resolution": 3.70370369637385E-4,
+      "powerMa": 1,
+      "fifoMaxEventCount": 250,
+      "requiredPermission": null
+    },
+    {
+      "type": 5,
+      "stringType": "android.sensor.light",
+      "name": "STK31E15 Light",
+      "vendor": "sitronix",
+      "version": 1,
+      "minDelayUs": 100000,
+      "maxDelayUs": 1000000,
+      "reportingMode": 1,
+      "isWakeUp": false,
+      "maxRange": 60000,
+      "resolution": 1,
+      "powerMa": 0.009999999776482582,
+      "fifoMaxEventCount": 0,
+      "requiredPermission": null
+    },
+    {
+      "type": 65601,
+      "stringType": "com.samsung.sensor.autobrightness",
+      "name": "Samsung AutoBrightness",
+      "vendor": "Samsung Inc.",
+      "version": 1,
+      "minDelayUs": 100000,
+      "maxDelayUs": 100000,
+      "reportingMode": 1,
+      "isWakeUp": false,
+      "maxRange": 60000,
+      "resolution": 1,
+      "powerMa": 0.20000000298023224,
+      "fifoMaxEventCount": 0,
+      "requiredPermission": null
+    },
+    {
+      "type": 11,
+      "stringType": "android.sensor.rotation_vector",
+      "name": "Samsung Rotation Vector",
+      "vendor": "Samsung Electronics",
+      "version": 1,
+      "minDelayUs": 10000,
+      "maxDelayUs": 200000,
+      "reportingMode": 0,
+      "isWakeUp": false,
+      "maxRange": 1,
+      "resolution": 5.9604644775390625E-8,
+      "powerMa": 1.100000023841858,
+      "fifoMaxEventCount": 0,
+      "requiredPermission": null
+    },
+    {
+      "type": 15,
+      "stringType": "android.sensor.game_rotation_vector",
+      "name": "Game Rotation Vector",
+      "vendor": "Samsung Electronics",
+      "version": 1,
+      "minDelayUs": 10000,
+      "maxDelayUs": 200000,
+      "reportingMode": 0,
+      "isWakeUp": false,
+      "maxRange": 1,
+      "resolution": 5.9604644775390625E-8,
+      "powerMa": 0.5,
+      "fifoMaxEventCount": 0,
+      "requiredPermission": null
+    },
+    {
+      "type": 16,
+      "stringType": "android.sensor.gyroscope_uncalibrated",
+      "name": "LSM6DSO Gyroscope Uncalibrated",
+      "vendor": "STM",
+      "version": 1,
+      "minDelayUs": 10000,
+      "maxDelayUs": 160000,
+      "reportingMode": 0,
+      "isWakeUp": false,
+      "maxRange": 17.453641891479492,
+      "resolution": 0.0012217304902151227,
+      "powerMa": 0.07000000029802322,
+      "fifoMaxEventCount": 0,
+      "requiredPermission": null
+    },
+    {
+      "type": 10,
+      "stringType": "android.sensor.linear_acceleration",
+      "name": "Samsung Linear Acceleration Sensor",
+      "vendor": "Samsung Inc.",
+      "version": 1,
+      "minDelayUs": 10000,
+      "maxDelayUs": 160000,
+      "reportingMode": 0,
+      "isWakeUp": false,
+      "maxRange": 78.45320129394531,
+      "resolution": 0.002394201699644327,
+      "powerMa": 0.25,
+      "fifoMaxEventCount": 0,
+      "requiredPermission": null
+    },
+    {
+      "type": 69690,
+      "stringType": "com.samsung.sensor.aod_autobrightness",
+      "name": "Samsung Aod AutoBrightness",
+      "vendor": "Samsung Inc.",
+      "version": 1,
+      "minDelayUs": 100000,
+      "maxDelayUs": 100000,
+      "reportingMode": 1,
+      "isWakeUp": false,
+      "maxRange": 60000,
+      "resolution": 1,
+      "powerMa": 0.20000000298023224,
+      "fifoMaxEventCount": 0,
+      "requiredPermission": null
+    },
+    {
+      "type": 69669,
+      "stringType": "com.samsung.sensor.ecg",
+      "name": "AFE4510 ECG",
+      "vendor": "Samsung Inc.",
+      "version": 1,
+      "minDelayUs": 10000,
+      "maxDelayUs": 10000,
+      "reportingMode": 1,
+      "isWakeUp": false,
+      "maxRange": 1000,
+      "resolution": 1,
+      "powerMa": 0.009999999776482582,
+      "fifoMaxEventCount": 0,
+      "requiredPermission": null
+    },
+    {
+      "type": 69682,
+      "stringType": "com.samsung.sensor.hr_raw",
+      "name": "Samsung HR Raw Sensor",
+      "vendor": "Samsung Inc.",
+      "version": 1,
+      "minDelayUs": 40000,
+      "maxDelayUs": 40000,
+      "reportingMode": 1,
+      "isWakeUp": false,
+      "maxRange": 1000,
+      "resolution": 1,
+      "powerMa": 0.009999999776482582,
+      "fifoMaxEventCount": 600,
+      "requiredPermission": null
+    },
+    {
+      "type": 69683,
+      "stringType": "com.samsung.sensor.hr_raw_fac",
+      "name": "Samsung HR Raw Fac Sensor",
+      "vendor": "Samsung Inc.",
+      "version": 1,
+      "minDelayUs": 10000,
+      "maxDelayUs": 10000,
+      "reportingMode": 1,
+      "isWakeUp": false,
+      "maxRange": 1000,
+      "resolution": 1,
+      "powerMa": 0.009999999776482582,
+      "fifoMaxEventCount": 600,
+      "requiredPermission": null
+    },
+    {
+      "type": 69684,
+      "stringType": "com.samsung.sensor.hr_raw_fac2",
+      "name": "Samsung HR Raw Fac2 Sensor",
+      "vendor": "Samsung Inc.",
+      "version": 1,
+      "minDelayUs": 10000,
+      "maxDelayUs": 10000,
+      "reportingMode": 1,
+      "isWakeUp": false,
+      "maxRange": 1000,
+      "resolution": 1,
+      "powerMa": 0.009999999776482582,
+      "fifoMaxEventCount": 600,
+      "requiredPermission": null
+    },
+    {
+      "type": 69680,
+      "stringType": "com.samsung.sensor.bia",
+      "name": "AFE4510 BIA",
+      "vendor": "Samsung Inc.",
+      "version": 1,
+      "minDelayUs": 10000,
+      "maxDelayUs": 10000,
+      "reportingMode": 1,
+      "isWakeUp": false,
+      "maxRange": 1000,
+      "resolution": 1,
+      "powerMa": 0.009999999776482582,
+      "fifoMaxEventCount": 0,
+      "requiredPermission": null
+    },
+    {
+      "type": 14,
+      "stringType": "android.sensor.magnetic_field_uncalibrated",
+      "name": "AK09918C Magnetometer UnCalibrated",
+      "vendor": "Asahi Kasei Microdevices",
+      "version": 1,
+      "minDelayUs": 10000,
+      "maxDelayUs": 160000,
+      "reportingMode": 0,
+      "isWakeUp": false,
+      "maxRange": 1200,
+      "resolution": 0.05999999865889549,
+      "powerMa": 0.5799999833106995,
+      "fifoMaxEventCount": 0,
+      "requiredPermission": null
+    },
+    {
+      "type": 2,
+      "stringType": "android.sensor.magnetic_field",
+      "name": "AK09918C Magnetometer",
+      "vendor": "Asahi Kasei Microdevices",
+      "version": 1,
+      "minDelayUs": 10000,
+      "maxDelayUs": 160000,
+      "reportingMode": 0,
+      "isWakeUp": false,
+      "maxRange": 1999.97998046875,
+      "resolution": 0.05999999865889549,
+      "powerMa": 0.5799999833106995,
+      "fifoMaxEventCount": 0,
+      "requiredPermission": null
+    },
+    {
+      "type": 65587,
+      "stringType": "com.samsung.sensor.light_cct",
+      "name": "LightCCT",
+      "vendor": "Samsung Electronics",
+      "version": 1,
+      "minDelayUs": 200000,
+      "maxDelayUs": 200000,
+      "reportingMode": 0,
+      "isWakeUp": false,
+      "maxRange": 60000,
+      "resolution": 1,
+      "powerMa": 0.20000000298023224,
+      "fifoMaxEventCount": 0,
+      "requiredPermission": null
+    },
+    {
+      "type": 69632,
+      "stringType": "com.samsung.sensor.sensorhubs",
+      "name": "SContext",
+      "vendor": "Samsung",
+      "version": 1,
+      "minDelayUs": 0,
+      "maxDelayUs": 20000,
+      "reportingMode": 3,
+      "isWakeUp": false,
+      "maxRange": 1,
+      "resolution": 0,
+      "powerMa": 0.0010000000474974513,
+      "fifoMaxEventCount": 0,
+      "requiredPermission": null
+    },
+    {
+      "type": 69702,
+      "stringType": "com.samsung.sensor.eda_raw",
+      "name": "Samsung EDA Raw Sensor",
+      "vendor": "Samsung Inc.",
+      "version": 1,
+      "minDelayUs": 20000,
+      "maxDelayUs": 20000,
+      "reportingMode": 0,
+      "isWakeUp": false,
+      "maxRange": 100,
+      "resolution": 0.0010000000474974513,
+      "powerMa": 0.009999999776482582,
+      "fifoMaxEventCount": 0,
+      "requiredPermission": null
+    },
+    {
+      "type": 69703,
+      "stringType": "com.samsung.sensor.mf_bia",
+      "name": "AFE4510S MF BIA",
+      "vendor": "Samsung Inc.",
+      "version": 1,
+      "minDelayUs": 10000,
+      "maxDelayUs": 10000,
+      "reportingMode": 1,
+      "isWakeUp": false,
+      "maxRange": 1000,
+      "resolution": 1,
+      "powerMa": 0.009999999776482582,
+      "fifoMaxEventCount": 0,
+      "requiredPermission": null
+    },
+    {
+      "type": 69705,
+      "stringType": "com.samsung.sensor.pressure_raw",
+      "name": "LPS28DFW5 Barometer Raw",
+      "vendor": "STM",
+      "version": 1,
+      "minDelayUs": 100000,
+      "maxDelayUs": 1000000,
+      "reportingMode": 0,
+      "isWakeUp": false,
+      "maxRange": 1013.25,
+      "resolution": 3.70370369637385E-4,
+      "powerMa": 1,
+      "fifoMaxEventCount": 250,
+      "requiredPermission": null
+    },
+    {
+      "type": 26,
+      "stringType": "android.sensor.wrist_tilt_gesture",
+      "name": "wrist_tilt_gesture",
+      "vendor": "Samsung",
+      "version": 1,
+      "minDelayUs": 0,
+      "maxDelayUs": 0,
+      "reportingMode": 3,
+      "isWakeUp": true,
+      "maxRange": 1,
+      "resolution": 1,
+      "powerMa": 0.009999999776482582,
+      "fifoMaxEventCount": 0,
+      "requiredPermission": null
+    },
+    {
+      "type": 18,
+      "stringType": "android.sensor.step_detector",
+      "name": "Samsung Step Detector",
+      "vendor": "Samsung Inc.",
+      "version": 1,
+      "minDelayUs": 0,
+      "maxDelayUs": 0,
+      "reportingMode": 3,
+      "isWakeUp": false,
+      "maxRange": 1,
+      "resolution": 1,
+      "powerMa": 0.30000001192092896,
+      "fifoMaxEventCount": 0,
+      "requiredPermission": null
+    },
+    {
+      "type": 19,
+      "stringType": "android.sensor.step_counter",
+      "name": "Samsung Step Counter",
+      "vendor": "Samsung Inc.",
+      "version": 1,
+      "minDelayUs": 1000000,
+      "maxDelayUs": 600000000,
+      "reportingMode": 1,
+      "isWakeUp": false,
+      "maxRange": 4294967296,
+      "resolution": 1,
+      "powerMa": 0.10000000149011612,
+      "fifoMaxEventCount": 600,
+      "requiredPermission": null
+    },
+    {
+      "type": 34,
+      "stringType": "android.sensor.low_latency_offbody_detect",
+      "name": "Samsung Offbody Detector",
+      "vendor": "Samsung Inc.",
+      "version": 1,
+      "minDelayUs": 0,
+      "maxDelayUs": 0,
+      "reportingMode": 1,
+      "isWakeUp": true,
+      "maxRange": 1,
+      "resolution": 1,
+      "powerMa": 0.30000001192092896,
+      "fifoMaxEventCount": 0,
+      "requiredPermission": null
+    },
+    {
+      "type": 69633,
+      "stringType": "com.samsung.sensor.gps_batch",
+      "name": "Samsung GPS Batch",
+      "vendor": "Samsung Inc.",
+      "version": 1,
+      "minDelayUs": 1000000,
+      "maxDelayUs": 150000000,
+      "reportingMode": 1,
+      "isWakeUp": false,
+      "maxRange": 0,
+      "resolution": 0,
+      "powerMa": 0.0010000000474974513,
+      "fifoMaxEventCount": 0,
+      "requiredPermission": null
+    },
+    {
+      "type": 69650,
+      "stringType": "com.samsung.sensor.movement",
+      "name": "Samsung Movement Sensor",
+      "vendor": "Samsung",
+      "version": 1,
+      "minDelayUs": 0,
+      "maxDelayUs": 0,
+      "reportingMode": 1,
+      "isWakeUp": false,
+      "maxRange": 1,
+      "resolution": 1,
+      "powerMa": 0.009999999776482582,
+      "fifoMaxEventCount": 100,
+      "requiredPermission": null
+    },
+    {
+      "type": 69655,
+      "stringType": "com.samsung.sensor.wrist_down",
+      "name": "Samsung wrist down Sensor",
+      "vendor": "Samsung Inc.",
+      "version": 1,
+      "minDelayUs": 1000000,
+      "maxDelayUs": 1000000,
+      "reportingMode": 3,
+      "isWakeUp": false,
+      "maxRange": 1000,
+      "resolution": 1,
+      "powerMa": 0.009999999776482582,
+      "fifoMaxEventCount": 0,
+      "requiredPermission": null
+    },
+    {
+      "type": 27,
+      "stringType": "android.sensor.device_orientation",
+      "name": "Samsung auto rotation Sensor",
+      "vendor": "Samsung Inc.",
+      "version": 1,
+      "minDelayUs": 1000000,
+      "maxDelayUs": 1000000,
+      "reportingMode": 1,
+      "isWakeUp": true,
+      "maxRange": 1000,
+      "resolution": 1,
+      "powerMa": 0.009999999776482582,
+      "fifoMaxEventCount": 0,
+      "requiredPermission": null
+    },
+    {
+      "type": 69656,
+      "stringType": "com.samsung.sensor.thermistor",
+      "name": "Samsung Thermistor Sensor",
+      "vendor": "Samsung",
+      "version": 1,
+      "minDelayUs": 0,
+      "maxDelayUs": 0,
+      "reportingMode": 1,
+      "isWakeUp": false,
+      "maxRange": 1,
+      "resolution": 1,
+      "powerMa": 0.009999999776482582,
+      "fifoMaxEventCount": 100,
+      "requiredPermission": null
+    },
+    {
+      "type": 69658,
+      "stringType": "com.samsung.sensor.altitude",
+      "name": "Samsung Altitude Sensor",
+      "vendor": "Samsung",
+      "version": 1,
+      "minDelayUs": 0,
+      "maxDelayUs": 0,
+      "reportingMode": 3,
+      "isWakeUp": false,
+      "maxRange": 1,
+      "resolution": 1,
+      "powerMa": 0.009999999776482582,
+      "fifoMaxEventCount": 100,
+      "requiredPermission": null
+    },
+    {
+      "type": 69659,
+      "stringType": "com.samsung.sensor.low_power_offbody_detector",
+      "name": "Samsung LowPower Offbody Detector",
+      "vendor": "Samsung Inc.",
+      "version": 1,
+      "minDelayUs": 0,
+      "maxDelayUs": 0,
+      "reportingMode": 1,
+      "isWakeUp": true,
+      "maxRange": 1,
+      "resolution": 1,
+      "powerMa": 0.30000001192092896,
+      "fifoMaxEventCount": 0,
+      "requiredPermission": null
+    },
+    {
+      "type": 21,
+      "stringType": "android.sensor.heart_rate",
+      "name": "Samsung HR Batch Sensor",
+      "vendor": "Samsung Inc.",
+      "version": 1,
+      "minDelayUs": 1000000,
+      "maxDelayUs": 1000000,
+      "reportingMode": 1,
+      "isWakeUp": true,
+      "maxRange": 1000,
+      "resolution": 1,
+      "powerMa": 0.009999999776482582,
+      "fifoMaxEventCount": 600,
+      "requiredPermission": null
+    },
+    {
+      "type": 69661,
+      "stringType": "com.samsung.sensor.timesync",
+      "name": "Samsung TimeSync Sensor",
+      "vendor": "Samsung Inc.",
+      "version": 1,
+      "minDelayUs": 1000000,
+      "maxDelayUs": 250000000,
+      "reportingMode": 3,
+      "isWakeUp": false,
+      "maxRange": 1000,
+      "resolution": 1,
+      "powerMa": 0.009999999776482582,
+      "fifoMaxEventCount": 0,
+      "requiredPermission": null
+    },
+    {
+      "type": 69686,
+      "stringType": "com.samsung.sensor.skin_temp",
+      "name": "Samsung Skin Temp Sensor",
+      "vendor": "Samsung Inc.",
+      "version": 1,
+      "minDelayUs": 1000000,
+      "maxDelayUs": 250000000,
+      "reportingMode": 1,
+      "isWakeUp": false,
+      "maxRange": 1000,
+      "resolution": 1,
+      "powerMa": 0.009999999776482582,
+      "fifoMaxEventCount": 600,
+      "requiredPermission": null
+    },
+    {
+      "type": 21,
+      "stringType": "android.sensor.heart_rate",
+      "name": "Samsung HR None Wakeup Sensor",
+      "vendor": "Samsung Inc.",
+      "version": 1,
+      "minDelayUs": 1000000,
+      "maxDelayUs": 1000000,
+      "reportingMode": 1,
+      "isWakeUp": false,
+      "maxRange": 1000,
+      "resolution": 1,
+      "powerMa": 0.009999999776482582,
+      "fifoMaxEventCount": 0,
+      "requiredPermission": null
+    },
+    {
+      "type": 69701,
+      "stringType": "com.samsung.sensor.aod_on_trigger",
+      "name": "Samsung aod on trigger Sensor",
+      "vendor": "Samsung Inc.",
+      "version": 1,
+      "minDelayUs": 0,
+      "maxDelayUs": 0,
+      "reportingMode": 3,
+      "isWakeUp": false,
+      "maxRange": 1,
+      "resolution": 1,
+      "powerMa": 0.009999999776482582,
+      "fifoMaxEventCount": 0,
+      "requiredPermission": null
+    },
+    {
+      "type": 20,
+      "stringType": "android.sensor.geomagnetic_rotation_vector",
+      "name": "GeoMag Rotation Vector Sensor",
+      "vendor": "AOSP",
+      "version": 3,
+      "minDelayUs": 10000,
+      "maxDelayUs": 0,
+      "reportingMode": 0,
+      "isWakeUp": false,
+      "maxRange": 1,
+      "resolution": 5.9604644775390625E-8,
+      "powerMa": 0.8999999761581421,
+      "fifoMaxEventCount": 0,
+      "requiredPermission": null
+    },
+    {
+      "type": 9,
+      "stringType": "android.sensor.gravity",
+      "name": "Gravity Sensor",
+      "vendor": "AOSP",
+      "version": 3,
+      "minDelayUs": 10000,
+      "maxDelayUs": 0,
+      "reportingMode": 0,
+      "isWakeUp": false,
+      "maxRange": 19.613300323486328,
+      "resolution": 0.002394201699644327,
+      "powerMa": 0.8999999761581421,
+      "fifoMaxEventCount": 0,
+      "requiredPermission": null
+    }
+  ],
+  "samsung": {
+    "connected": true,
+    "version": "1.4.01.00",
+    "supportedTypes": [
+      "PPG_GREEN",
+      "ACCELEROMETER",
+      "ACCELEROMETER_CONTINUOUS",
+      "ECG",
+      "ECG_ON_DEMAND",
+      "PPG_IR",
+      "PPG_RED",
+      "SPO2",
+      "SPO2_ON_DEMAND",
+      "HEART_RATE",
+      "HEART_RATE_CONTINUOUS",
+      "BIA",
+      "BIA_ON_DEMAND",
+      "SWEAT_LOSS",
+      "SKIN_TEMPERATURE",
+      "SKIN_TEMPERATURE_ON_DEMAND",
+      "SKIN_TEMPERATURE_CONTINUOUS",
+      "PPG_ON_DEMAND",
+      "PPG_CONTINUOUS",
+      "EDA_CONTINUOUS",
+      "MF_BIA_ON_DEMAND"
+    ],
+    "allTypes": [
+      {
+        "type": "PPG_GREEN",
+        "supported": true
+      },
+      {
+        "type": "PPG_CONTINUOUS",
+        "supported": true
+      },
+      {
+        "type": "PPG_RED",
+        "supported": true
+      },
+      {
+        "type": "PPG_IR",
+        "supported": true
+      },
+      {
+        "type": "PPG_ON_DEMAND",
+        "supported": true
+      },
+      {
+        "type": "HEART_RATE",
+        "supported": true
+      },
+      {
+        "type": "HEART_RATE_CONTINUOUS",
+        "supported": true
+      },
+      {
+        "type": "ECG",
+        "supported": true
+      },
+      {
+        "type": "ECG_ON_DEMAND",
+        "supported": true
+      },
+      {
+        "type": "ACCELEROMETER",
+        "supported": true
+      },
+      {
+        "type": "ACCELEROMETER_CONTINUOUS",
+        "supported": true
+      },
+      {
+        "type": "BIA",
+        "supported": true
+      },
+      {
+        "type": "BIA_ON_DEMAND",
+        "supported": true
+      },
+      {
+        "type": "SWEAT_LOSS",
+        "supported": true
+      },
+      {
+        "type": "SPO2",
+        "supported": true
+      },
+      {
+        "type": "SPO2_ON_DEMAND",
+        "supported": true
+      },
+      {
+        "type": "SKIN_TEMPERATURE",
+        "supported": true
+      },
+      {
+        "type": "SKIN_TEMPERATURE_ON_DEMAND",
+        "supported": true
+      },
+      {
+        "type": "SKIN_TEMPERATURE_CONTINUOUS",
+        "supported": true
+      },
+      {
+        "type": "EDA_CONTINUOUS",
+        "supported": true
+      },
+      {
+        "type": "MF_BIA_ON_DEMAND",
+        "supported": true
+      }
+    ],
+    "connectionError": null
+  },
+  "measurements": [
+    {
+      "name": "android.accelerometer",
+      "source": "android",
+      "available": true,
+      "requested": "samplingPeriodUs=20000",
+      "events": 3032,
+      "firstTs": 6025549,
+      "lastTs": 6086227,
+      "measuredHz": 49.952274932366954,
+      "wallHz": 50.53333333333333,
+      "deliveries": 3032,
+      "meanBatchSize": 1,
+      "channels": {
+        "x": {
+          "min": 1.987187385559082,
+          "max": 6.682217121124268,
+          "mean": 5.035860446559408,
+          "count": 3032
+        },
+        "y": {
+          "min": -0.629675030708313,
+          "max": -0.0694318488240242,
+          "mean": -0.31041788370016776,
+          "count": 3032
+        },
+        "z": {
+          "min": 4.302380561828613,
+          "max": 10.244789123535156,
+          "mean": 8.371327955678774,
+          "count": 3032
+        },
+        "magnitude": {
+          "min": 4.740007331604411,
+          "max": 12.247132385109452,
+          "mean": 9.774420354860382,
+          "count": 3032
+        }
+      },
+      "error": null,
+      "dtMedianMs": 19.65303899999708,
+      "dtP95Ms": 21.30453799944371,
+      "valuesLength": 3
+    },
+    {
+      "name": "android.gyroscope",
+      "source": "android",
+      "available": true,
+      "requested": "samplingPeriodUs=20000",
+      "events": 3023,
+      "firstTs": 6086288,
+      "lastTs": 6146829,
+      "measuredHz": 49.916310767602646,
+      "wallHz": 50.38333333333333,
+      "deliveries": 3023,
+      "meanBatchSize": 1,
+      "channels": {
+        "x": {
+          "min": -0.1918116807937622,
+          "max": 0.013439035043120384,
+          "mean": -2.396580128672647E-4,
+          "count": 3023
+        },
+        "y": {
+          "min": -0.12217304855585098,
+          "max": 0.6939429044723511,
+          "mean": 3.8717095579938446E-4,
+          "count": 3023
+        },
+        "z": {
+          "min": -0.17959438264369965,
+          "max": 0.004886921960860491,
+          "mean": 1.7337822741198838E-4,
+          "count": 3023
+        }
+      },
+      "error": null,
+      "dtMedianMs": 20.03278849972412,
+      "dtP95Ms": 21.050462000072002,
+      "valuesLength": 3
+    },
+    {
+      "name": "android.gravity",
+      "source": "android",
+      "available": true,
+      "requested": "samplingPeriodUs=20000",
+      "events": 3015,
+      "firstTs": 6146932,
+      "lastTs": 6207412,
+      "measuredHz": 49.83401313030575,
+      "wallHz": 50.25,
+      "deliveries": 3015,
+      "meanBatchSize": 1,
+      "channels": {
+        "x": {
+          "min": 5.005897045135498,
+          "max": 5.088327407836914,
+          "mean": 5.076116031912429,
+          "count": 3015
+        },
+        "y": {
+          "min": -0.3450433909893036,
+          "max": -0.2792310118675232,
+          "mean": -0.33310933857414854,
+          "count": 3015
+        },
+        "z": {
+          "min": 8.376558303833008,
+          "max": 8.427933692932129,
+          "mean": 8.384053712974536,
+          "count": 3015
+        },
+        "magnitude": {
+          "min": 9.806649115998068,
+          "max": 9.80665149397648,
+          "mean": 9.806650250240942,
+          "count": 3015
+        }
+      },
+      "error": null,
+      "dtMedianMs": 20.06453900039196,
+      "dtP95Ms": 21.08796100039035,
+      "valuesLength": 3
+    },
+    {
+      "name": "android.linear_acceleration",
+      "source": "android",
+      "available": true,
+      "requested": "samplingPeriodUs=20000",
+      "events": 3026,
+      "firstTs": 6207513,
+      "lastTs": 6268197,
+      "measuredHz": 49.847884158800355,
+      "wallHz": 50.43333333333333,
+      "deliveries": 3026,
+      "meanBatchSize": 1,
+      "channels": {
+        "x": {
+          "min": -0.2585737705230713,
+          "max": 2.427720546722412,
+          "mean": 0.00197090428065255,
+          "count": 3026
+        },
+        "y": {
+          "min": -0.1604115068912506,
+          "max": 8.688557624816895,
+          "mean": 0.036730345310729495,
+          "count": 3026
+        },
+        "z": {
+          "min": -0.3471592366695404,
+          "max": 5.463568210601807,
+          "mean": 0.014676155756065783,
+          "count": 3026
+        }
+      },
+      "error": null,
+      "dtMedianMs": 20.060423000715673,
+      "dtP95Ms": 21.07815399952233,
+      "valuesLength": 3
+    },
+    {
+      "name": "android.pressure",
+      "source": "android",
+      "available": true,
+      "requested": "samplingPeriodUs=1000000",
+      "events": 61,
+      "firstTs": 6268289,
+      "lastTs": 6328361,
+      "measuredHz": 0.9987951968682006,
+      "wallHz": 1.0166666666666666,
+      "deliveries": 61,
+      "meanBatchSize": 1,
+      "channels": {
+        "hPa": {
+          "min": 1007.3599853515625,
+          "max": 1007.4099731445312,
+          "mean": 1007.3859112849001,
+          "count": 61
+        }
+      },
+      "error": null,
+      "dtMedianMs": 1001.2458424996585,
+      "dtP95Ms": 1003.4879580000415,
+      "valuesLength": 1
+    },
+    {
+      "name": "android.light",
+      "source": "android",
+      "available": true,
+      "requested": "samplingPeriodUs=1000000",
+      "events": 432,
+      "firstTs": 6329002,
+      "lastTs": 6389417,
+      "measuredHz": 7.134000403487817,
+      "wallHz": 7.2,
+      "deliveries": 432,
+      "meanBatchSize": 1,
+      "channels": {
+        "lux": {
+          "min": 62,
+          "max": 72,
+          "mean": 71.08796296296296,
+          "count": 432
+        }
+      },
+      "error": null,
+      "dtMedianMs": 139.91834499966353,
+      "dtP95Ms": 141.99234499968588,
+      "valuesLength": 1
+    },
+    {
+      "name": "android.step_counter",
+      "source": "android",
+      "available": true,
+      "requested": "samplingPeriodUs=200000",
+      "events": 1,
+      "firstTs": 4939429,
+      "lastTs": 4939429,
+      "measuredHz": null,
+      "wallHz": 0.016666666666666666,
+      "deliveries": 1,
+      "meanBatchSize": 1,
+      "channels": {
+        "steps": {
+          "min": 0,
+          "max": 0,
+          "mean": 0,
+          "count": 1
+        }
+      },
+      "error": null,
+      "dtMedianMs": null,
+      "dtP95Ms": null,
+      "valuesLength": 1
+    },
+    {
+      "name": "android.heart_rate",
+      "source": "android",
+      "available": true,
+      "requested": "samplingPeriodUs=200000",
+      "events": 60,
+      "firstTs": 6451088,
+      "lastTs": 6510137,
+      "measuredHz": 0.999170180697387,
+      "wallHz": 1,
+      "deliveries": 60,
+      "meanBatchSize": 1,
+      "channels": {
+        "bpm": {
+          "min": 0,
+          "max": 0,
+          "mean": 0,
+          "count": 60
+        },
+        "accuracy": {
+          "min": -1,
+          "max": 0,
+          "mean": -0.9833333333333333,
+          "count": 60
+        }
+      },
+      "error": null,
+      "dtMedianMs": 1001,
+      "dtP95Ms": 1002,
+      "valuesLength": 1
+    },
+    {
+      "name": "android.hr_raw",
+      "source": "android",
+      "available": true,
+      "requested": "samplingPeriodUs=40000",
+      "events": 1513,
+      "firstTs": 6510737,
+      "lastTs": 6571255,
+      "measuredHz": 24.984102711283462,
+      "wallHz": 25.216666666666665,
+      "deliveries": 1513,
+      "meanBatchSize": 1,
+      "channels": {
+        "v0": {
+          "min": 1.401298464324817E-45,
+          "max": 2.802596928649634E-45,
+          "mean": 2.7785164527260086E-45,
+          "count": 1513
+        },
+        "v1": {
+          "min": 2.9387358770557188E-39,
+          "max": 2.9567033259652916E-39,
+          "mean": 2.9555379744872717E-39,
+          "count": 1513
+        },
+        "v2": {
+          "min": 0,
+          "max": 0,
+          "mean": 0,
+          "count": 1513
+        },
+        "v3": {
+          "min": 0,
+          "max": 0,
+          "mean": 0,
+          "count": 1513
+        },
+        "v4": {
+          "min": 0,
+          "max": 0,
+          "mean": 0,
+          "count": 1513
+        },
+        "v5": {
+          "min": 2.9305607018148478E-39,
+          "max": 2.971852763663107E-39,
+          "mean": 2.9334983929919453E-39,
+          "count": 1513
+        },
+        "v6": {
+          "min": 0,
+          "max": 0,
+          "mean": 0,
+          "count": 1513
+        },
+        "v7": {
+          "min": 0,
+          "max": 0,
+          "mean": 0,
+          "count": 1513
+        },
+        "v8": {
+          "min": 0,
+          "max": 0,
+          "mean": 0,
+          "count": 1513
+        },
+        "v9": {
+          "min": 0,
+          "max": 0,
+          "mean": 0,
+          "count": 1513
+        },
+        "v10": {
+          "min": 0,
+          "max": 0,
+          "mean": 0,
+          "count": 1513
+        },
+        "v11": {
+          "min": 0,
+          "max": 0,
+          "mean": 0,
+          "count": 1513
+        },
+        "v12": {
+          "min": 0,
+          "max": 0,
+          "mean": 0,
+          "count": 1513
+        },
+        "v13": {
+          "min": 0,
+          "max": 0,
+          "mean": 0,
+          "count": 1513
+        },
+        "v14": {
+          "min": 0,
+          "max": 0,
+          "mean": 0,
+          "count": 1513
+        },
+        "v15": {
+          "min": 0,
+          "max": 0,
+          "mean": 0,
+          "count": 1513
+        },
+        "n_values": {
+          "min": 16,
+          "max": 16,
+          "mean": 16,
+          "count": 1513
+        },
+        "accuracy": {
+          "min": 3,
+          "max": 3,
+          "mean": 3,
+          "count": 1513
+        }
+      },
+      "error": null,
+      "dtMedianMs": 40.01949950028211,
+      "dtP95Ms": 40.596769999712706,
+      "valuesLength": 16
+    },
+    {
+      "name": "android.eda_raw",
+      "source": "android",
+      "available": true,
+      "requested": "samplingPeriodUs=20000",
+      "events": 0,
+      "firstTs": null,
+      "lastTs": null,
+      "measuredHz": null,
+      "wallHz": 0,
+      "deliveries": 0,
+      "meanBatchSize": null,
+      "channels": {},
+      "error": "register refused",
+      "dtMedianMs": null,
+      "dtP95Ms": null,
+      "valuesLength": 0
+    },
+    {
+      "name": "android.skin_temp",
+      "source": "android",
+      "available": true,
+      "requested": "samplingPeriodUs=1000000",
+      "events": 0,
+      "firstTs": null,
+      "lastTs": null,
+      "measuredHz": null,
+      "wallHz": 0,
+      "deliveries": 0,
+      "meanBatchSize": null,
+      "channels": {},
+      "error": "register refused",
+      "dtMedianMs": null,
+      "dtP95Ms": null,
+      "valuesLength": 0
+    },
+    {
+      "name": "android.heart_rate_wakeup",
+      "source": "android",
+      "available": true,
+      "requested": "samplingPeriodUs=200000",
+      "events": 60,
+      "firstTs": 6693499,
+      "lastTs": 6752522,
+      "measuredHz": 0.9996103214001321,
+      "wallHz": 1,
+      "deliveries": 60,
+      "meanBatchSize": 1,
+      "channels": {
+        "v0": {
+          "min": 0,
+          "max": 0,
+          "mean": 0,
+          "count": 60
+        },
+        "n_values": {
+          "min": 1,
+          "max": 1,
+          "mean": 1,
+          "count": 60
+        },
+        "accuracy": {
+          "min": -1,
+          "max": -1,
+          "mean": -1,
+          "count": 60
+        }
+      },
+      "error": null,
+      "dtMedianMs": 1000,
+      "dtP95Ms": 1001,
+      "valuesLength": 1
+    },
+    {
+      "name": "samsung.heart_rate",
+      "source": "samsung",
+      "available": true,
+      "requested": "HEART_RATE_CONTINUOUS",
+      "events": 0,
+      "firstTs": null,
+      "lastTs": null,
+      "measuredHz": null,
+      "wallHz": 0,
+      "deliveries": 0,
+      "meanBatchSize": null,
+      "channels": {},
+      "error": "SDK_POLICY_ERROR",
+      "dtMedianMs": null,
+      "dtP95Ms": null
+    },
+    {
+      "name": "samsung.eda",
+      "source": "samsung",
+      "available": true,
+      "requested": "EDA_CONTINUOUS",
+      "events": 0,
+      "firstTs": null,
+      "lastTs": null,
+      "measuredHz": null,
+      "wallHz": 0,
+      "deliveries": 0,
+      "meanBatchSize": null,
+      "channels": {},
+      "error": "SDK_POLICY_ERROR",
+      "dtMedianMs": null,
+      "dtP95Ms": null
+    },
+    {
+      "name": "samsung.accelerometer",
+      "source": "samsung",
+      "available": true,
+      "requested": "ACCELEROMETER_CONTINUOUS",
+      "events": 0,
+      "firstTs": null,
+      "lastTs": null,
+      "measuredHz": null,
+      "wallHz": 0,
+      "deliveries": 0,
+      "meanBatchSize": null,
+      "channels": {},
+      "error": "SDK_POLICY_ERROR",
+      "dtMedianMs": null,
+      "dtP95Ms": null
+    },
+    {
+      "name": "samsung.ppg_green",
+      "source": "samsung",
+      "available": true,
+      "requested": "PPG_CONTINUOUS{GREEN}",
+      "events": 0,
+      "firstTs": null,
+      "lastTs": null,
+      "measuredHz": null,
+      "wallHz": 0,
+      "deliveries": 0,
+      "meanBatchSize": null,
+      "channels": {},
+      "error": "SDK_POLICY_ERROR",
+      "dtMedianMs": null,
+      "dtP95Ms": null
+    },
+    {
+      "name": "samsung.ppg_ir",
+      "source": "samsung",
+      "available": true,
+      "requested": "PPG_CONTINUOUS{IR}",
+      "events": 0,
+      "firstTs": null,
+      "lastTs": null,
+      "measuredHz": null,
+      "wallHz": 0,
+      "deliveries": 0,
+      "meanBatchSize": null,
+      "channels": {},
+      "error": "SDK_POLICY_ERROR",
+      "dtMedianMs": null,
+      "dtP95Ms": null
+    },
+    {
+      "name": "samsung.ppg_red",
+      "source": "samsung",
+      "available": true,
+      "requested": "PPG_CONTINUOUS{RED}",
+      "events": 0,
+      "firstTs": null,
+      "lastTs": null,
+      "measuredHz": null,
+      "wallHz": 0,
+      "deliveries": 0,
+      "meanBatchSize": null,
+      "channels": {},
+      "error": "SDK_POLICY_ERROR",
+      "dtMedianMs": null,
+      "dtP95Ms": null
+    },
+    {
+      "name": "samsung.ppg_all",
+      "source": "samsung",
+      "available": true,
+      "requested": "PPG_CONTINUOUS{GREEN, IR, RED}",
+      "events": 0,
+      "firstTs": null,
+      "lastTs": null,
+      "measuredHz": null,
+      "wallHz": 0,
+      "deliveries": 0,
+      "meanBatchSize": null,
+      "channels": {},
+      "error": "SDK_POLICY_ERROR",
+      "dtMedianMs": null,
+      "dtP95Ms": null
+    },
+    {
+      "name": "samsung.skin_temperature",
+      "source": "samsung",
+      "available": true,
+      "requested": "SKIN_TEMPERATURE_CONTINUOUS",
+      "events": 0,
+      "firstTs": null,
+      "lastTs": null,
+      "measuredHz": null,
+      "wallHz": 0,
+      "deliveries": 0,
+      "meanBatchSize": null,
+      "channels": {},
+      "error": "PERMISSION_ERROR",
+      "dtMedianMs": null,
+      "dtP95Ms": null
+    }
+  ],
+  "combined": [
+    {
+      "name": "android.gyroscope",
+      "source": "android",
+      "available": true,
+      "requested": "samplingPeriodUs=20000",
+      "events": 3026,
+      "firstTs": 7238476,
+      "lastTs": 7299108,
+      "measuredHz": 49.89124919250011,
+      "wallHz": 50.43333333333333,
+      "deliveries": 3026,
+      "meanBatchSize": 1,
+      "channels": {
+        "x": {
+          "min": -0.4642575979232788,
+          "max": 0.021991148591041565,
+          "mean": -3.1693934381250675E-4,
+          "count": 3026
+        },
+        "y": {
+          "min": -0.08552113175392151,
+          "max": 0.455705463886261,
+          "mean": 6.258037355706903E-5,
+          "count": 3026
+        },
+        "z": {
+          "min": -0.46670106053352356,
+          "max": 0.00733038317412138,
+          "mean": 8.761252577294105E-5,
+          "count": 3026
+        }
+      },
+      "error": null,
+      "dtMedianMs": 20.03446100000292,
+      "dtP95Ms": 21.074383999221027,
+      "valuesLength": 3
+    },
+    {
+      "name": "android.gravity",
+      "source": "android",
+      "available": true,
+      "requested": "samplingPeriodUs=20000",
+      "events": 3024,
+      "firstTs": 7238516,
+      "lastTs": 7299108,
+      "measuredHz": 49.891247389842306,
+      "wallHz": 50.4,
+      "deliveries": 3024,
+      "meanBatchSize": 1,
+      "channels": {
+        "x": {
+          "min": 5.113009929656982,
+          "max": 5.1908345222473145,
+          "mean": 5.176307904972601,
+          "count": 3024
+        },
+        "y": {
+          "min": -0.3498721718788147,
+          "max": -0.27178698778152466,
+          "mean": -0.3347543011069613,
+          "count": 3024
+        },
+        "z": {
+          "min": 8.313301086425781,
+          "max": 8.363425254821777,
+          "mean": 8.322502682133326,
+          "count": 3024
+        },
+        "magnitude": {
+          "min": 9.806649126919545,
+          "max": 9.806651555803244,
+          "mean": 9.806650267123082,
+          "count": 3024
+        }
+      },
+      "error": null,
+      "dtMedianMs": 20.03423099964857,
+      "dtP95Ms": 21.074461000040174,
+      "valuesLength": 3
+    },
+    {
+      "name": "android.accelerometer",
+      "source": "android",
+      "available": true,
+      "requested": "samplingPeriodUs=20000",
+      "events": 3024,
+      "firstTs": 7238516,
+      "lastTs": 7299108,
+      "measuredHz": 49.891247389842306,
+      "wallHz": 50.4,
+      "deliveries": 3024,
+      "meanBatchSize": 1,
+      "channels": {
+        "x": {
+          "min": 4.824316501617432,
+          "max": 5.4659624099731445,
+          "mean": 5.147419630850433,
+          "count": 3024
+        },
+        "y": {
+          "min": -0.4884171485900879,
+          "max": -0.10055647045373917,
+          "mean": -0.30277704947416195,
+          "count": 3024
+        },
+        "z": {
+          "min": 7.994239330291748,
+          "max": 8.827422142028809,
+          "mean": 8.327920999318835,
+          "count": 3024
+        },
+        "magnitude": {
+          "min": 9.340974088437884,
+          "max": 10.386334055363232,
+          "mean": 9.795156968129877,
+          "count": 3024
+        }
+      },
+      "error": null,
+      "dtMedianMs": 20.03423099964857,
+      "dtP95Ms": 21.074461000040174,
+      "valuesLength": 3
+    },
+    {
+      "name": "android.pressure",
+      "source": "android",
+      "available": true,
+      "requested": "samplingPeriodUs=1000000",
+      "events": 61,
+      "firstTs": 7238509,
+      "lastTs": 7298640,
+      "measuredHz": 0.9978213880961988,
+      "wallHz": 1.0166666666666666,
+      "deliveries": 61,
+      "meanBatchSize": 1,
+      "channels": {
+        "hPa": {
+          "min": 1007.22998046875,
+          "max": 1007.2799682617188,
+          "mean": 1007.2542644563268,
+          "count": 61
+        }
+      },
+      "error": null,
+      "dtMedianMs": 1002.0413419995457,
+      "dtP95Ms": 1003.3130350001156,
+      "valuesLength": 1
+    },
+    {
+      "name": "android.light",
+      "source": "android",
+      "available": true,
+      "requested": "samplingPeriodUs=1000000",
+      "events": 432,
+      "firstTs": 7238620,
+      "lastTs": 7299088,
+      "measuredHz": 7.127703449235434,
+      "wallHz": 7.2,
+      "deliveries": 432,
+      "meanBatchSize": 1,
+      "channels": {
+        "lux": {
+          "min": 64,
+          "max": 72,
+          "mean": 70.76620370370371,
+          "count": 432
+        }
+      },
+      "error": null,
+      "dtMedianMs": 140.28349900059402,
+      "dtP95Ms": 142.16811499930918,
+      "valuesLength": 1
+    },
+    {
+      "name": "android.step_counter",
+      "source": "android",
+      "available": true,
+      "requested": "samplingPeriodUs=200000",
+      "events": 1,
+      "firstTs": 4939429,
+      "lastTs": 4939429,
+      "measuredHz": null,
+      "wallHz": 0.016666666666666666,
+      "deliveries": 1,
+      "meanBatchSize": 1,
+      "channels": {
+        "steps": {
+          "min": 0,
+          "max": 0,
+          "mean": 0,
+          "count": 1
+        }
+      },
+      "error": null,
+      "dtMedianMs": null,
+      "dtP95Ms": null,
+      "valuesLength": 1
+    },
+    {
+      "name": "android.hr_raw",
+      "source": "android",
+      "available": true,
+      "requested": "samplingPeriodUs=40000",
+      "events": 1511,
+      "firstTs": 7238557,
+      "lastTs": 7299088,
+      "measuredHz": 24.946067013240647,
+      "wallHz": 25.183333333333334,
+      "deliveries": 1511,
+      "meanBatchSize": 1,
+      "channels": {
+        "v0": {
+          "min": 1.401298464324817E-45,
+          "max": 2.802596928649634E-45,
+          "mean": 2.7775571811070995E-45,
+          "count": 1511
+        },
+        "v1": {
+          "min": 2.9387358770557188E-39,
+          "max": 2.956683707786791E-39,
+          "mean": 2.955509526324464E-39,
+          "count": 1511
+        },
+        "v2": {
+          "min": 0,
+          "max": 0,
+          "mean": 0,
+          "count": 1511
+        },
+        "v3": {
+          "min": 0,
+          "max": 0,
+          "mean": 0,
+          "count": 1511
+        },
+        "v4": {
+          "min": 0,
+          "max": 0,
+          "mean": 0,
+          "count": 1511
+        },
+        "v5": {
+          "min": 2.9222411928321513E-39,
+          "max": 2.959730130648233E-39,
+          "mean": 2.9236432091025723E-39,
+          "count": 1511
+        },
+        "v6": {
+          "min": 0,
+          "max": 0,
+          "mean": 0,
+          "count": 1511
+        },
+        "v7": {
+          "min": 0,
+          "max": 0,
+          "mean": 0,
+          "count": 1511
+        },
+        "v8": {
+          "min": 0,
+          "max": 0,
+          "mean": 0,
+          "count": 1511
+        },
+        "v9": {
+          "min": 0,
+          "max": 0,
+          "mean": 0,
+          "count": 1511
+        },
+        "v10": {
+          "min": 0,
+          "max": 0,
+          "mean": 0,
+          "count": 1511
+        },
+        "v11": {
+          "min": 0,
+          "max": 0,
+          "mean": 0,
+          "count": 1511
+        },
+        "v12": {
+          "min": 0,
+          "max": 0,
+          "mean": 0,
+          "count": 1511
+        },
+        "v13": {
+          "min": 0,
+          "max": 0,
+          "mean": 0,
+          "count": 1511
+        },
+        "v14": {
+          "min": 0,
+          "max": 0,
+          "mean": 0,
+          "count": 1511
+        },
+        "v15": {
+          "min": 0,
+          "max": 0,
+          "mean": 0,
+          "count": 1511
+        },
+        "n_values": {
+          "min": 16,
+          "max": 16,
+          "mean": 16,
+          "count": 1511
+        },
+        "accuracy": {
+          "min": 3,
+          "max": 3,
+          "mean": 3,
+          "count": 1511
+        }
+      },
+      "error": null,
+      "dtMedianMs": 40.07257699966431,
+      "dtP95Ms": 41.10969200078398,
+      "valuesLength": 16
+    },
+    {
+      "name": "android.eda_raw",
+      "source": "android",
+      "available": true,
+      "requested": "samplingPeriodUs=20000",
+      "events": 0,
+      "firstTs": null,
+      "lastTs": null,
+      "measuredHz": null,
+      "wallHz": 0,
+      "deliveries": 0,
+      "meanBatchSize": null,
+      "channels": {},
+      "error": "register refused",
+      "dtMedianMs": null,
+      "dtP95Ms": null,
+      "valuesLength": 0
+    },
+    {
+      "name": "android.skin_temp",
+      "source": "android",
+      "available": true,
+      "requested": "samplingPeriodUs=1000000",
+      "events": 0,
+      "firstTs": null,
+      "lastTs": null,
+      "measuredHz": null,
+      "wallHz": 0,
+      "deliveries": 0,
+      "meanBatchSize": null,
+      "channels": {},
+      "error": "register refused",
+      "dtMedianMs": null,
+      "dtP95Ms": null,
+      "valuesLength": 0
+    },
+    {
+      "name": "android.heart_rate_wakeup",
+      "source": "android",
+      "available": true,
+      "requested": "samplingPeriodUs=200000",
+      "events": 60,
+      "firstTs": 7239543,
+      "lastTs": 7298670,
+      "measuredHz": 0.9978520811135352,
+      "wallHz": 1,
+      "deliveries": 60,
+      "meanBatchSize": 1,
+      "channels": {
+        "v0": {
+          "min": 0,
+          "max": 0,
+          "mean": 0,
+          "count": 60
+        },
+        "n_values": {
+          "min": 1,
+          "max": 1,
+          "mean": 1,
+          "count": 60
+        },
+        "accuracy": {
+          "min": -1,
+          "max": 0,
+          "mean": -0.9833333333333333,
+          "count": 60
+        }
+      },
+      "error": null,
+      "dtMedianMs": 1002,
+      "dtP95Ms": 1003,
+      "valuesLength": 1
+    },
+    {
+      "name": "samsung.heart_rate",
+      "source": "samsung",
+      "available": true,
+      "requested": "HEART_RATE_CONTINUOUS",
+      "events": 0,
+      "firstTs": null,
+      "lastTs": null,
+      "measuredHz": null,
+      "wallHz": 0,
+      "deliveries": 0,
+      "meanBatchSize": null,
+      "channels": {},
+      "error": "SDK_POLICY_ERROR",
+      "dtMedianMs": null,
+      "dtP95Ms": null
+    },
+    {
+      "name": "samsung.eda",
+      "source": "samsung",
+      "available": true,
+      "requested": "EDA_CONTINUOUS",
+      "events": 0,
+      "firstTs": null,
+      "lastTs": null,
+      "measuredHz": null,
+      "wallHz": 0,
+      "deliveries": 0,
+      "meanBatchSize": null,
+      "channels": {},
+      "error": "SDK_POLICY_ERROR",
+      "dtMedianMs": null,
+      "dtP95Ms": null
+    },
+    {
+      "name": "samsung.accelerometer",
+      "source": "samsung",
+      "available": true,
+      "requested": "ACCELEROMETER_CONTINUOUS",
+      "events": 0,
+      "firstTs": null,
+      "lastTs": null,
+      "measuredHz": null,
+      "wallHz": 0,
+      "deliveries": 0,
+      "meanBatchSize": null,
+      "channels": {},
+      "error": "SDK_POLICY_ERROR",
+      "dtMedianMs": null,
+      "dtP95Ms": null
+    },
+    {
+      "name": "samsung.ppg_green",
+      "source": "samsung",
+      "available": true,
+      "requested": "PPG_CONTINUOUS{GREEN}",
+      "events": 0,
+      "firstTs": null,
+      "lastTs": null,
+      "measuredHz": null,
+      "wallHz": 0,
+      "deliveries": 0,
+      "meanBatchSize": null,
+      "channels": {},
+      "error": "SDK_POLICY_ERROR",
+      "dtMedianMs": null,
+      "dtP95Ms": null
+    }
+  ]
+}

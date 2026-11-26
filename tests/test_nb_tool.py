@@ -321,6 +321,15 @@ def test_drive_cell_is_refused_without_allow_drive(project, capsys):
     assert run_tags(project, ["step4"], allow_drive=True) == 0
 
 
+def test_cli_allow_drive_runs_the_drive_cell_with_one_status_line(project, capsys):
+    make_notebook(project, [cell('path = "/run/media/x"', ["step4"])])
+    assert nt.main(["--root", str(project), "run", "--tags", "step4"]) == 5
+    capsys.readouterr()
+    assert nt.main(["--root", str(project), "run", "--tags", "step4", "--allow-drive"]) == 0
+    out = capsys.readouterr().out
+    assert out.count("\n") == 1 and out.startswith("ok:")
+
+
 def test_cell_that_would_show_rows_is_refused_before_it_runs(project, capsys):
     make_notebook(project, [cell("x = 1", ["step4"]), cell("df.head()", ["step4"])])
     assert run_tags(project, ["step4"]) == 6

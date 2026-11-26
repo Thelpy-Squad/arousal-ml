@@ -831,6 +831,12 @@ def _count(n: int):
     return int(n) if n == 0 or n >= K else "suppressed"
 
 
+def _count_gap(n: int, gap: int):
+    """A count next to a gap to a total the reader knows (the rows left out, or the other side of a split): suppressed
+    when the gap is in 1..K-1, since the two would reveal a small count. Otherwise _count(n)."""
+    return "suppressed" if 0 < gap < K else _count(n)
+
+
 def _safe_round(x):
     """A finite float rounded to 4 digits, otherwise None."""
     x = float(x)
@@ -1749,6 +1755,7 @@ _ROW_COLUMNS = ("event_idx", "folder_key", "group_id", "i_group", "emotion_ts", 
                 "arousal", "valence", "intense_emotion", "source")
 _INT_COLUMNS = ("event_idx", "folder_key", "group_id", "i_group", "hour", "weekday")
 _MANIFEST = "manifest.json"
+_FEATURE_KINDS = ("window", "step7")  # window: sf.window_features; step7: sf.step7_features (causal, app-lite)
 _PRE_ONLY = re.compile(r"_(pre|early)(_s)?$")
 _CHUNK_ERROR_SHARE = 0.05
 _WORKER_CRASHED = "WorkerCrashed"
@@ -1839,9 +1846,10 @@ def _float(v) -> float:
 def _event_row(job) -> tuple[dict | None, str | None]:
     """One event as (row, None), or (None, exception class name). Top level, so workers can run it.
 
-    The row holds arousal and valence (the labels come later, in make_labels) and the window features.
+    The row holds arousal and valence (the labels come later, in make_labels) and the features of the
+    job's kind (see build_features).
     """
-    idx, json_path, pkl_path, folder, group, i_group = job
+    idx, json_path, pkl_path, folder, group, i_group, kind = job
     try:
         obj = _load_json(json_path)
         if not isinstance(obj, dict):
@@ -1853,7 +1861,8 @@ def _event_row(job) -> tuple[dict | None, str | None]:
         valence = _float(_num(_dig(obj, "response", "valence")))
         with open(pkl_path, "rb") as f:
             window = pickle.load(f)
-        features = sf.window_features(window, emotion_ts)
+        extract = sf.step7_features if kind == "step7" else sf.window_features
+        features = extract(window, emotion_ts)
         del window
     except Exception as e:  # only the exception class name leaves the worker
         return None, type(e).__name__
@@ -1866,10 +1875,10 @@ def _event_row(job) -> tuple[dict | None, str | None]:
     return row, None
 
 
-def _window_names() -> list:
+def _window_names(kind: str = "window") -> list:
     """The feature names that every complete window has (no HRM or pressure names: they follow the
-    columns)."""
-    return list(sf.window_features(None, None))
+    columns). kind "step7" gives the names of sf.step7_features."""
+    return list(sf.step7_features(None, None) if kind == "step7" else sf.window_features(None, None))
 
 
 def _rows_frame(rows: list, names: list | None = None) -> pd.DataFrame:
@@ -1896,10 +1905,10 @@ def _code_hash() -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
-def _load_manifest(parts_dir: Path, chunk_size: int, n_candidates: int, code: str) -> dict:
-    """The manifest of an earlier run, when it had the same chunking, events, features and code."""
+def _load_manifest(parts_dir: Path, chunk_size: int, n_candidates: int, code: str, kind: str) -> dict:
+    """The manifest of an earlier run, when it had the same chunking, events, features, kind and code."""
     fresh = {"chunk_size": chunk_size, "n_candidates": n_candidates,
-             "feature_version": sf.FEATURE_VERSION, "code_hash": code, "chunks": {}}
+             "feature_version": sf.FEATURE_VERSION, "code_hash": code, "kind": kind, "chunks": {}}
     path = parts_dir / _MANIFEST
     if not path.exists():
         return fresh
@@ -1907,7 +1916,7 @@ def _load_manifest(parts_dir: Path, chunk_size: int, n_candidates: int, code: st
         old = json.loads(path.read_text())
     except ValueError:
         return fresh
-    if all(old.get(k) == fresh[k] for k in ("chunk_size", "n_candidates", "feature_version", "code_hash")):
+    if all(old.get(k) == fresh[k] for k in ("chunk_size", "n_candidates", "feature_version", "code_hash", "kind")):
         return {**fresh, "chunks": old.get("chunks", {})}
     return fresh
 
@@ -2012,15 +2021,18 @@ def _build_chunk(c: int, start: int, end: int, jobs: list, parts_dir: Path,
 
 
 def build_features(root, out_path, n_jobs: int = 4, chunk_size: int = 1000,
-                   small_pkl_bytes: int = 1024, limit: int | None = None) -> dict:
+                   small_pkl_bytes: int = 1024, limit: int | None = None, kind: str = "window") -> dict:
     """Feature table with one row per usable event, written as parquet to out_path.
 
-    Each event's data.pkl is loaded once and reduced by sensor_features.window_features; the raw
-    window is dropped at once. limit keeps the first N events (a trial run). The output holds the
-    recorded chunks only: a chunk with an I/O failure, or with more than 5% failed events, is counted
-    in n_chunks_retry_pending and redone by the next run. Progress: one count-only line per chunk.
-    Returns counts only.
+    Each event's data.pkl is loaded once and reduced by sensor_features.window_features (kind "window",
+    the full table) or step7_features (kind "step7": the causal pre features and the app-lite features);
+    the raw window is dropped at once. Any other kind raises ValueError before any I/O. limit keeps the
+    first N events (a trial run). The output holds the recorded chunks only: a chunk with an I/O failure,
+    or with more than 5% failed events, is counted in n_chunks_retry_pending and redone by the next run.
+    Progress: one count-only line per chunk. Returns counts only.
     """
+    if kind not in _FEATURE_KINDS:
+        raise ValueError(f"kind must be one of {list(_FEATURE_KINDS)}, not {kind!r}")
     started = time.time()
     out_path = Path(out_path)
     parts_dir = out_path.with_name(f"{out_path.stem}_parts")
@@ -2039,10 +2051,10 @@ def build_features(root, out_path, n_jobs: int = 4, chunk_size: int = 1000,
         folder = os.path.dirname(d)
         fk = folder_key[folder]
         jobs.append((idx, os.path.join(d, j), os.path.join(d, "data.pkl"), fk, groups[fk],
-                     i_group[os.path.basename(os.path.dirname(folder))]))
+                     i_group[os.path.basename(os.path.dirname(folder))], kind))
 
     parts_dir.mkdir(parents=True, exist_ok=True)
-    manifest = _load_manifest(parts_dir, chunk_size, len(cands), _code_hash())
+    manifest = _load_manifest(parts_dir, chunk_size, len(cands), _code_hash(), kind)
     workers = _Workers(n_jobs)
     recorded: dict[int, dict] = {}
     errors: Counter = Counter()
@@ -2078,7 +2090,7 @@ def build_features(root, out_path, n_jobs: int = 4, chunk_size: int = 1000,
 
     used = [e["part"] for e in recorded.values() if e["part"]]
     frames = [pd.read_parquet(parts_dir / p) for p in used]
-    df = pd.concat(frames, ignore_index=True) if frames else _rows_frame([], _window_names())
+    df = pd.concat(frames, ignore_index=True) if frames else _rows_frame([], _window_names(kind))
     out_path.parent.mkdir(parents=True, exist_ok=True)
     df.to_parquet(out_path, index=False)
     manifest["chunks"] = {str(c): e for c, e in recorded.items()}
@@ -2348,12 +2360,13 @@ def model_features(columns, segment: str = "pre") -> list[str]:
     """Feature names for a model: the pre-window set ("pre") or every window ("all").
 
     HRM columns v2 to v4 are dropped, and so are the cut flags of prepare_step4 (feature_sets does not
-    know them). The input order is kept.
+    know them) and the app-lite columns (lite_*: chosen explicitly in step 7). The input order is kept.
     """
     if segment not in ("pre", "all"):
         raise ValueError(f"segment must be 'pre' or 'all', not {segment!r}")
     names = feature_sets(columns)["pre_only" if segment == "pre" else "all"]
-    return [c for c in names if not c.startswith(_HRM_DROPPED) and c not in _CUT_COLUMNS]
+    return [c for c in names if not c.startswith(_HRM_DROPPED) and c not in _CUT_COLUMNS
+            and not c.startswith("lite_")]
 
 
 def _cut_rows(df: pd.DataFrame, cut_col: str) -> pd.Series:
@@ -3624,3 +3637,1410 @@ def test_table(test_scores: dict) -> pd.DataFrame:
                                             "f1_class1": base["f1_class1"], "roc_auc": None, "pr_auc": None},
                                            None, None)
     return _frame(rows, "scope", _TEST_COLUMNS)
+
+
+# ---------------------------------------------------------------------------
+# 13. Step 6 (side experiment, cross-validation only): a deviation detector
+# ---------------------------------------------------------------------------
+# Class 1 = arousal outside the neutral band (< 40 or > 60), class 0 = arousal in [40, 60]. Valence is never read.
+# Variant a leaves exact-50 answers out (D5); variant b keeps them as class 0. The test people are dropped before
+# anything else, so nothing here is ever fitted or scored on them; the final Step 4 model is not touched. Features:
+# pre_d3, and with "abs" also the absolute person-centred heart-rate and motion features (|x_pdev|) plus the absolute
+# person-centred heart rate in excess of motion. Same retrospective-baseline caveat as D3. Nothing prints.
+_DEV_BAND = (40, 60)
+_DEV_VARIANTS = (("a_exclude_50", False), ("b_50_as_neutral", True))  # (name, keep exact 50 as class 0)
+_DEV_ABS_PREFIXES = ("hrm_v1_", "ppg_", "motion_")  # the heart-rate and motion _pdev columns of D3
+_DEV_TAILS = ("low", "high", "neutral")
+_DEV_COLUMNS = ("variant", "model", "balanced accuracy", "ROC-AUC", "PR-AUC", "F1 class 1", "threshold",
+                "recall low tail (<40)", "recall high tail (>60)", "FP neutral", "FP high motion", "FP low motion",
+                "size_kb")
+_DEV_VERDICT_TODO = "_To be written after the run, from the numbers above._"
+
+
+def prepare_step6(df: pd.DataFrame, keep_50: bool, coverage_min: float = 0.8) -> tuple[pd.DataFrame, dict]:
+    """The deviation label and the D4 coverage drop. Returns the kept rows (index reset) and the counts.
+
+    label_dev: 1 when arousal < 40 or > 60, 0 when arousal is in [40, 60]. Arousal exactly 50 is NaN (dropped) unless
+    keep_50, then 0. A missing arousal is dropped. dev_tail is "low" (< 40), "high" (> 60) or "neutral"; is_50 marks
+    the exact-50 rows. Then a row is dropped for poor coverage, with the rule of prepare_step4. Valence is not read.
+    """
+    out = df.copy()
+    a = out["arousal"].astype(float)
+    low, high = (a < _DEV_BAND[0]).to_numpy(), (a > _DEV_BAND[1]).to_numpy()
+    neutral = a.between(*_DEV_BAND).to_numpy()
+    is_50 = (a == 50).to_numpy()
+    label = np.full(len(out), np.nan)
+    label[low | high] = 1.0
+    label[neutral] = 0.0
+    if not keep_50:
+        label[is_50] = np.nan
+    out["label_dev"] = label
+    out["dev_tail"] = np.where(low, "low", np.where(high, "high", "neutral"))
+    out["is_50"] = is_50
+    labelled = out["label_dev"].notna().to_numpy()
+    poor = np.zeros(len(out), dtype=bool)
+    for f in _coverage_fails(out, coverage_min).values():
+        poor |= f
+    keep = labelled & ~poor
+    counts = {"rows_in": _count(len(out)), "dropped_label_nan": _count(int((~labelled).sum())),
+              "dropped_coverage": _count(int((labelled & poor).sum())), "rows_out": _count(int(keep.sum()))}
+    return out.loc[keep].reset_index(drop=True), counts
+
+
+class AbsDeviation(BaseEstimator, TransformerMixin):
+    """Distance from the person's usual level, for a two-sided target.
+
+    transform adds <c>_abs = |c| for each column of abs_cols (person-centred _pdev columns), and, for each column h of
+    hr_cols, <h>_excess_abs = |h - predicted h|, where the prediction is a linear regression of h on motion_cols fitted
+    in fit (an inner HrExcess, so on the training rows only). With person-centred h and motion this is the absolute
+    person-centred heart rate in excess of motion. hr_cols may be empty (no excess columns then).
+    """
+
+    def __init__(self, abs_cols=(), hr_cols=(), motion_cols=()):
+        self.abs_cols = abs_cols
+        self.hr_cols = hr_cols
+        self.motion_cols = motion_cols
+
+    @staticmethod
+    def new_names(abs_cols, hr_cols) -> list[str]:
+        return [f"{c}_abs" for c in abs_cols] + [f"{h}_excess_abs" for h in hr_cols]
+
+    def fit(self, X, y=None):
+        if not isinstance(X, pd.DataFrame):
+            raise TypeError("AbsDeviation works on a pandas DataFrame: the columns are named")
+        if not list(self.abs_cols) and not list(self.hr_cols):
+            raise ValueError("AbsDeviation needs at least one column")
+        self.excess_ = (HrExcess(list(self.hr_cols), list(self.motion_cols)).fit(X) if list(self.hr_cols)
+                        else None)
+        return self
+
+    def transform(self, X):
+        from sklearn.exceptions import NotFittedError
+
+        if not hasattr(self, "excess_"):
+            raise NotFittedError("this AbsDeviation is not fitted yet")
+        if not isinstance(X, pd.DataFrame):
+            raise TypeError("AbsDeviation works on a pandas DataFrame: the columns are named")
+        out = X.copy()
+        for c in self.abs_cols:
+            out[f"{c}_abs"] = X[c].astype(float).abs()
+        if self.excess_ is not None:
+            ex = self.excess_.transform(X)
+            for h in self.hr_cols:
+                out[f"{h}_excess_abs"] = ex[f"{h}_excess"].abs()
+        return out
+
+
+def step6_columns(features: list) -> dict:
+    """The column lists of step 6 for a pre_d3 feature list: hr and motion (the HrExcess step of D3), abs_cols (the
+    _pdev columns of the heart-rate and motion features), hr_pdev and motion_pdev (the person-centred columns of the
+    excess-of-motion regression). ValueError when no heart-rate or motion _pdev column is there."""
+    hr, motion = _excess_columns(features, True)
+    present = set(features)
+    abs_cols = [c for c in features if c.endswith("_pdev") and c.startswith(_DEV_ABS_PREFIXES)]
+    hr_pdev = [f"{h}_pdev" for h in hr if f"{h}_pdev" in present]
+    motion_pdev = [f"{m}_pdev" for m in motion if f"{m}_pdev" in present]
+    if not abs_cols or not hr_pdev or not motion_pdev:
+        raise ValueError("step 6 needs heart-rate and motion _pdev columns: run add_person_baseline first")
+    return {"hr": hr, "motion": motion, "abs_cols": abs_cols, "hr_pdev": hr_pdev, "motion_pdev": motion_pdev}
+
+
+def step6_models(seed: int = 42) -> dict:
+    """name -> (unfitted estimator, uses the abs features). The final model's setting (logistic regression L1 C=0.1)
+    with and without the abs features, and one default-ish gradient boosting with them."""
+    from sklearn.ensemble import HistGradientBoostingClassifier
+
+    lr = tuned_estimator("logistic_regression", "l1 C=0.1", seed)
+    return {"lr_l1_C0.1": (lr, False),
+            "lr_l1_C0.1_abs": (lr, True),
+            "hgb_abs": (HistGradientBoostingClassifier(class_weight="balanced", random_state=seed), True)}
+
+
+def _dev_pipe(model, cols: dict, features: list, use_abs: bool):
+    """HrExcess (as in D3), then AbsDeviation when use_abs, then the preprocessor and a clone of model."""
+    from sklearn.base import clone
+    from sklearn.pipeline import Pipeline
+
+    steps = [("hr_excess", HrExcess(cols["hr"], cols["motion"]))]
+    names = list(features) + [f"{h}_excess" for h in cols["hr"]]
+    if use_abs:
+        steps.append(("abs_dev", AbsDeviation(cols["abs_cols"], cols["hr_pdev"], cols["motion_pdev"])))
+        names += AbsDeviation.new_names(cols["abs_cols"], cols["hr_pdev"])
+    return Pipeline([*steps, ("prep", build_preprocessor(names, [])), ("model", clone(model))])
+
+
+def _fit_dev_fold(model, cols: dict, features: list, use_abs: bool, job: dict, keep_pipe: bool) -> dict:
+    pipe = _staged("fit", _dev_pipe, model, cols, features, use_abs)
+    t0 = time.perf_counter()
+    _staged("fit", pipe.fit, job["X_tr"], job["y_tr"])
+    fit_s = time.perf_counter() - t0
+    proba = _staged("predict", lambda: pipe.predict_proba(job["X_va"])[:, 1])
+    if not np.isfinite(proba).all():
+        raise _StageError("predict", "ValueError")
+    return {"proba": proba, "fit_seconds": fit_s, "pipe": pipe if keep_pipe else None}
+
+
+def _dev_result(v: pd.DataFrame, n_folds: int, has_motion: bool) -> dict:
+    """Scores of one model from its pooled out-of-fold rows v (fold, y, tail, is_50, motion, p75, ceiling, proba)."""
+    y, proba = v["y"].to_numpy(), v["proba"].to_numpy()
+    threshold = _tuned_threshold(y, proba, "balanced_accuracy")
+    per_fold = {name: [] for name in _METRICS}
+    for k in range(n_folds):
+        f = v[v["fold"] == k]
+        scores = _scores(f["y"].to_numpy(), f["proba"].to_numpy(), threshold)
+        for name in _METRICS:
+            per_fold[name].append(scores[name])
+    fired = v["proba"] >= threshold
+    neutral = v["y"] == 0
+
+    def rate(rows) -> dict:
+        return {"rate": _rate_k(int((fired & rows).sum()), int(rows.sum())), "n_rows": _count(int(rows.sum()))}
+
+    return {"threshold": threshold,
+            **{name: _mean_std(per_fold[name]) for name in _METRICS},
+            "confusion_matrix": _confusion(y, proba, threshold),
+            "recall_low_tail": rate(v["tail"] == "low"),
+            "recall_high_tail": rate(v["tail"] == "high"),
+            "false_positive_rate_neutral": rate(neutral),
+            "false_positive_rate_exact_50": rate(neutral & v["is_50"]) if bool(v["is_50"].any()) else None,
+            **_motion_rates(v.assign(cut=True), threshold, has_motion)}
+
+
+def _dev_baseline(v: pd.DataFrame, n_folds: int) -> dict:
+    """Always class 1, per fold: balanced accuracy 0.5, F1 of class 1 and PR-AUC (the class-1 share)."""
+    per_fold = {"balanced_accuracy": [], "f1_class1": [], "pr_auc": []}
+    for k in range(n_folds):
+        f = v[v["fold"] == k]
+        scores = _scores(f["y"].to_numpy(), np.ones(len(f)), 0.5)
+        for name in per_fold:
+            per_fold[name].append(scores[name])
+    return {name: _mean_std(values) for name, values in per_fold.items()}
+
+
+def _dev_shares(v: pd.DataFrame) -> dict:
+    """Rows and class / tail shares of the scored CV rows. A count under K is suppressed, and its share with it."""
+    n = len(v)
+
+    def share(rows) -> object:
+        c = int(rows.sum())
+        return _suppressed() if isinstance(_count(c), str) else _ratio(c, n)
+
+    return {"n_rows": _count(n), "n_people": _count(int(v["person"].nunique())),
+            "share_class1": share(v["y"] == 1),
+            **{f"share_{t}_tail" if t != "neutral" else "share_neutral": share(v["tail"] == t) for t in _DEV_TAILS},
+            "share_exact_50": share(v["is_50"])}
+
+
+def cv_deviation(table: pd.DataFrame, split: pd.DataFrame, features: list, cols: dict, models: dict,
+                 n_jobs: int = 5, high_motion_col: str = "motion_active_frac_pre") -> dict:
+    """Cross-validated deviation detector over the folds of split (a prepare_step6 table). The test part is never
+    read: only fold rows are fitted and scored. Each fold trains on the labelled rows of the other folds and predicts
+    its own; the threshold is tuned for balanced accuracy on the pooled out-of-fold rows (D7). A failing model is
+    recorded as {"error": <class name>, "stage": ...}, as in cv_evaluate."""
+    from joblib import Parallel, delayed
+
+    _check_people(table, split)
+    folds = _fold_names(split)
+    part = _part_of(table, split)
+    label = table["label_dev"]
+    labelled = label.notna()
+    has_motion = high_motion_col in table.columns
+    motion = table[high_motion_col].astype(float) if has_motion else pd.Series(np.nan, index=table.index)
+    needed = list(dict.fromkeys([*features, *cols["hr"], *cols["motion"], *cols["abs_cols"], *cols["hr_pdev"],
+                                 *cols["motion_pdev"]]))
+    jobs = []
+    for k, name in enumerate(folds):
+        train = part.isin([f for f in folds if f != name]) & labelled
+        valid = (part == name) & labelled
+        p75 = motion[train].quantile(0.75) if has_motion else np.nan
+        top = motion[train].max() if has_motion else np.nan
+        jobs.append({"X_tr": table.loc[train, needed], "y_tr": label[train].astype(int).to_numpy(),
+                     "X_va": table.loc[valid, needed],
+                     "meta": pd.DataFrame({"fold": k, "y": label[valid].astype(int).to_numpy(),
+                                           "tail": table.loc[valid, "dev_tail"].to_numpy(),
+                                           "is_50": table.loc[valid, "is_50"].astype(bool).to_numpy(),
+                                           "person": table.loc[valid, "group_id"].to_numpy(),
+                                           "motion": motion[valid].to_numpy(dtype=float),
+                                           "p75": float(p75), "ceiling": bool(p75 == top)})})
+    allmeta = pd.concat([job["meta"] for job in jobs], ignore_index=True)
+    results = {}
+    for name, (model, use_abs) in models.items():
+        try:
+            fits = Parallel(n_jobs=n_jobs)(delayed(_fit_dev_fold)(model, cols, features, use_abs, job, k == 0)
+                                           for k, job in enumerate(jobs))
+            v = allmeta.assign(proba=np.concatenate([fit["proba"] for fit in fits]))
+            scores = _staged("score", _dev_result, v, len(folds), has_motion)
+            cost = _staged("cost", _deploy_cost, fits[0]["pipe"], jobs[0]["X_va"])
+            n_extra = len(AbsDeviation.new_names(cols["abs_cols"], cols["hr_pdev"])) if use_abs else 0
+            results[name] = {**scores, **cost, "abs_features": use_abs,
+                             "n_features": len(features) + len(cols["hr"]) + n_extra,
+                             "fit_seconds": _safe_round(np.mean([fit["fit_seconds"] for fit in fits]))}
+        except Exception as exc:
+            results[name] = _failure(exc)
+    return {"n_folds": len(folds), "class_shares": _dev_shares(allmeta),
+            "baseline_always_class1": _dev_baseline(allmeta, len(folds)), "models": results}
+
+
+def main_model_context(name: str = "model_comparison") -> dict | None:
+    """The final Step 4 model's CV scores, read back from reports/<name>.json (never recomputed). None when absent."""
+    path = REPORTS / f"{name}.json"
+    if not path.exists():
+        return None
+    rep = json.loads(path.read_text(encoding="utf-8"))
+    chosen = rep["chosen"]
+    best = rep["family_best"][chosen["family"]]
+    return {"source": f"reports/{name}.json (Step 4c, not recomputed)", "family": chosen["family"],
+            "candidate": chosen["candidate"], "task": "high vs low arousal (square cut, exact 50 left out)",
+            "balanced_accuracy": best["balanced_accuracy"], "roc_auc": best["roc_auc"], "f1_class1": best["f1_class1"],
+            "threshold": best["threshold"], "fp_high_motion": best["fp_high_motion"],
+            "fp_low_motion": best["fp_low_motion"]}
+
+
+def run_step6(raw_d3: pd.DataFrame, split: pd.DataFrame, models: dict | None = None, n_jobs: int = 5,
+              seed: int = 42) -> dict:
+    """The whole side experiment. raw_d3 is the full feature table after add_person_baseline (before any label drop).
+    The test people are removed first (and people the split does not list, counted in people_not_in_split); then each variant (a: exact 50 left out, b: exact 50 as class 0) is prepared
+    (prepare_step6) and cross-validated (cv_deviation) with the step6_models. Returns the report (aggregates only)."""
+    if split["group_id"].duplicated().any():
+        raise ValueError("a person is listed more than once in the split")
+    cv_people = split.loc[split["part"] != _TEST, "group_id"]
+    # never the test people; people the split lacks (all their rows dropped in Step 4) are not used either
+    n_not_in_split = int(raw_d3.loc[~raw_d3["group_id"].isin(split["group_id"]), "group_id"].nunique())
+    cv_rows = raw_d3.loc[raw_d3["group_id"].isin(cv_people)].reset_index(drop=True)
+    cv_split = split.loc[split["part"] != _TEST].reset_index(drop=True)
+    fs = feature_set(cv_rows.columns, "pre_d3")
+    features = fs["features"]
+    cols = step6_columns(features)
+    models = step6_models(seed) if models is None else models
+    variants = {}
+    for name, keep_50 in _DEV_VARIANTS:
+        table, counts = prepare_step6(cv_rows, keep_50)
+        variants[name] = {"keep_exact_50": keep_50, "prepare_counts": counts,
+                          **cv_deviation(table, cv_split, features, cols, models, n_jobs=n_jobs)}
+    return {"experiment": "step6 deviation detector (side experiment, CV only; test people never used)",
+            "label": {"class1": f"arousal < {_DEV_BAND[0]} or > {_DEV_BAND[1]}",
+                      "class0": f"arousal in [{_DEV_BAND[0]}, {_DEV_BAND[1]}]", "valence": "not used"},
+            "tune_metric": "balanced_accuracy", "people_not_in_split": _count(n_not_in_split),
+            "features": {"n_pre_d3": len(features) + len(cols["hr"]),
+                         "n_abs_added": len(AbsDeviation.new_names(cols["abs_cols"], cols["hr_pdev"])),
+                         "abs_columns": AbsDeviation.new_names(cols["abs_cols"], cols["hr_pdev"]),
+                         "caveat": "per-person baselines use each person's whole data (retrospective), as in D3"},
+            "variants": variants, "main_model_cv": main_model_context()}
+
+
+def _dev_cell(block):
+    """A rate block {"rate", "n_rows"} or a plain value as a table cell."""
+    if isinstance(block, dict) and "rate" in block:
+        block = block["rate"]
+    return _split_cell(block)
+
+
+def step6_table(report: dict) -> pd.DataFrame:
+    """One row per variant and model, then the always-class-1 baseline of each variant. Aggregates only."""
+    rows = []
+    for vname, var in report["variants"].items():
+        for mname, res in var["models"].items():
+            if "error" in res:
+                rows.append([vname, mname, f"error: {res['error']} ({res['stage']})", *[np.nan] * 10])
+                continue
+            rows.append([vname, mname, _pm(res["balanced_accuracy"]), res["roc_auc"]["mean"], res["pr_auc"]["mean"],
+                         res["f1_class1"]["mean"], res["threshold"], _dev_cell(res["recall_low_tail"]),
+                         _dev_cell(res["recall_high_tail"]), _dev_cell(res["false_positive_rate_neutral"]),
+                         _dev_cell(res["false_positive_rate_high_motion"]),
+                         _dev_cell(res["false_positive_rate_low_motion"]), res["size_kb"]])
+        base = var["baseline_always_class1"]
+        rows.append([vname, "always class 1", _pm(base["balanced_accuracy"]), 0.5, base["pr_auc"]["mean"],
+                     base["f1_class1"]["mean"], np.nan, 1.0, 1.0, 1.0, 1.0, 1.0, np.nan])
+    return pd.DataFrame(rows, columns=list(_DEV_COLUMNS))
+
+
+def _dev_share_lines(report: dict) -> list[str]:
+    keys = ("n_rows", "n_people", "share_class1", "share_low_tail", "share_high_tail", "share_neutral",
+            "share_exact_50")
+    lines = ["| variant | " + " | ".join(keys) + " |", "|" + "---|" * (len(keys) + 1)]
+    for vname, var in report["variants"].items():
+        sh = var["class_shares"]
+        lines.append(f"| {vname} | " + " | ".join(str(_split_cell(sh[k])) for k in keys) + " |")
+    return lines
+
+
+def write_step6_report(report: dict, name: str = "step6_deviation", verdict: list[str] | None = None) -> tuple:
+    """reports/<name>.json (the report) and reports/<name>.md (shares, the results table, the main model's CV
+    scores for context, and the verdict lines, or a placeholder until they are written)."""
+    json_path = save_report(report, name)
+    ctx = report.get("main_model_cv")
+    feats = report["features"]
+    lines = [f"# Step 6: deviation detector ({name})", "",
+             "Side experiment, cross-validation only (5 person folds of Step 4a; the test people are never used).",
+             f"- Class 1: {report['label']['class1']}; class 0: {report['label']['class0']}; valence not used.",
+             "- Variant a: exact-50 answers left out (D5). Variant b: exact-50 answers kept as class 0.",
+             f"- Features: pre_d3 ({feats['n_pre_d3']}); the abs models add {feats['n_abs_added']} "
+             "|person-centred| heart-rate, motion and HR-excess-over-motion features.",
+             f"- Threshold tuned for {report['tune_metric']} on the pooled out-of-fold rows (D7).",
+             f"- Caveat: {feats['caveat']}.", "",
+             "## Class shares (CV rows)", "", *_dev_share_lines(report), "",
+             "## Results", "",
+             "Recall per tail = share of the tail's rows that fire. FP = share of neutral-band rows that fire; "
+             "high / low motion split at the 75th percentile of motion_active_frac_pre on each fold's training rows "
+             "(the Step 4 FP motion metric).", "",
+             *_md_table(step6_table(report)), "",
+             "## Context: the current main model (high vs low arousal)", ""]
+    if ctx is None:
+        lines.append("- reports/model_comparison.json not found.")
+    else:
+        lines += [f"- {ctx['family']} {ctx['candidate']}, {ctx['task']}: CV balanced accuracy "
+                  f"{_pm(ctx['balanced_accuracy'])}, ROC-AUC {ctx['roc_auc']}, F1 class 1 {ctx['f1_class1']}, "
+                  f"FP high motion {ctx['fp_high_motion']}, FP low motion {ctx['fp_low_motion']}.",
+                  f"- Source: {ctx['source']}. A different task and row set: compare with care."]
+    lines += ["", "## Verdict", "", *(verdict or [_DEV_VERDICT_TODO])]
+    md_path = _write_atomic(REPORTS / f"{name}.md", "\n".join(lines) + "\n")
+    return json_path, md_path
+
+
+# ---------------------------------------------------------------------------
+# 14. Step 7: app models (cross-validation only)
+# ---------------------------------------------------------------------------
+# The models an app can run live: app-lite (the beats and the per-second motion variance the watch sends) and the
+# full model on causal window features, each with a running person baseline or a retrospective one. All are scored
+# with the Step 4 protocol on the fold people only: the test people are removed first (step7_tables) and never
+# fitted, scored or summarised. personal_tuning reads each person's out-of-fold rows in time order. Nothing prints.
+# The out-of-fold frame of step7_cv is never saved and never part of run_step7's report.
+STEP7_SENSORS = ("ACC", "GYR", "GRAV", "HRM", "HRM_RAW", "PRESSURE", "LIGHT", "PEDOMETER")
+# The field-test watch records only Android's cumulative step counter (docs/test-export-format.md, stream stp), so of
+# the pedometer only ped_steps_gain_* can be computed live.
+APP_FULL_EXCLUDE = ("ped_walking_steps_", "ped_running_steps_", "ped_distance_", "ped_calories_")
+# The Galaxy Watch 8 probe (docs/2026-11-25-sensor-probe.md) sends 1 Hz bpm, not the 12.5 Hz HRM stream with masked
+# columns, and one pressure value (hPa), not four columns. So app_field drops every HRM feature. It keeps the PPG beat
+# features: each ppg_*_pre is a beat timing (peaks with a prominence relative to the signal's own std), so it does not
+# depend on the amplitude of the PPG, which differs between watches.
+APP_FIELD_EXCLUDE = (*APP_FULL_EXCLUDE, "hrm_", "cov_HRM_pre", "gapmax_HRM_pre_s")
+# The pressure column that is the watch's hPa value, as a column-name part. Decided from reports/step7_units.json
+# (sensor_level_report, 400 windows): v1 and v4 are hPa (p50 1000.2, IQR 11.35, the same at every quantile), v2 looks like
+# altitude in m and v3 like a temperature, so v1 is kept. None would drop every pressure_* feature.
+APP_FIELD_PRESSURE_COL = "v1"
+_PRESSURE_SUFFIXES = ("_slope_all", "_slope_pre", "_slope_post", "_range_all", "_std_all")  # sf.pressure_features
+_SENSOR_PREFIXES =(("motion_linmag_", "ACC"), ("motion_active_frac_", "ACC"), ("motion_gyro_", "GYR"),
+                    ("motion_wrist_z_", "GRAV"), ("hrm_", "HRM"), ("ppg_", "HRM_RAW"), ("pressure_", "PRESSURE"),
+                    ("light_", "LIGHT"), ("ped_", "PEDOMETER"))
+_COVERAGE_SENSOR = re.compile(r"^(?:cov|gapmax)_([A-Z_]+?)_pre(?:_s)?$")
+_OOF_COLUMNS = ("group_id", "emotion_ts", "event_idx", "fold", "y", "cut", "proba")
+_PERSONAL = ("general", "offset", "threshold", "offset_threshold")
+_PERSONAL_PRED = {"general": "general", "offset": "offset_pred", "threshold": "threshold_pred",
+                  "offset_threshold": "offset_threshold_pred"}
+_STEP7_KEEP = ("final_pre_d3", "app_full", "app_field", "app_lite")  # out-of-fold rows kept for personal_tuning
+_STEP7_PROTOCOL = ("Same 5 person folds and protocol as Step 4 (D5, D7). The test people are removed before anything "
+                   "else. prepare_step4 drops exact-50 answers and poor whole-window coverage. Each fold trains on the "
+                   "cut_square rows of the other folds and is scored on its own rows. The threshold is tuned for balanced "
+                   "accuracy on the pooled out-of-fold cut rows. The model is logistic regression, L1, C=0.1 (the Step 4 "
+                   "final model), unless a variant says otherwise. Retrospective person baselines (orig_retro, "
+                   "causal_retro) use all of a person's windows; running ones (orig_causal, causal_causal) use only "
+                   "the earlier windows.")
+_STEP7_COLUMNS = ("variant", "n_features", "balanced accuracy", "ROC-AUC", "PR-AUC", "F1 class 1", "threshold",
+                  "scheduled bal. acc", "realistic bal. acc", "FP high motion", "FP low motion", "FP post-motion",
+                  "size_kb")
+_TUNING_COLUMNS = ("model", "N", "tuning variant", "people", "later rows (main)", "bal. acc main",
+                   "bal. acc realistic", "gain per fold (mean ± std)", "bootstrap gain p2.5", "bootstrap gain p50",
+                   "bootstrap gain p97.5")
+_STEP7_VERDICT_TODO = "_To be written after the run, from the numbers above._"
+# The Step 7 verdict: one list item per line of the verdict file, verbatim (bullets included). It is passed as the
+# verdict argument of write_step7_report; that function's default stays the placeholder.
+STEP7_VERDICT = [
+    "- Causal features cost nothing: the full model with causal filters and data cut at the moment scores 0.615 "
+        "(Step 4 final 0.6115, reproduced exactly). The full feature set can be computed live.",
+    "- The running person baseline costs a little for the full set (app_full 0.606) and a lot for app-lite (0.609"
+        " with the retrospective baseline, 0.586 with the running one).",
+    "- app_field, the set a Galaxy Watch 8 can reproduce (no HRM, total steps only, pressure v1 = hPa), keeps "
+        "0.601 ± 0.017 with 66 features: about 0.01 below the final model, within one fold std. It is the recommended"
+        " field model.",
+    "- App-lite (what the current app sends) is not good enough: 0.586, and it fires on 95% of calm high-motion "
+        "windows and 86% of post-motion windows (app_field 83% and 73%, final model 71% and 64%). Exertion false "
+        "alarms stay the main weakness for every variant; the app's mute after activity is needed.",
+    "- Per-person tuning: an intercept offset fitted on a person's first surveys helps: +0.02 to +0.03 balanced "
+        "accuracy for app_field from N = 30 (bootstrap 95% interval just touches 0), +0.03 for the final model from N"
+        " = 30 (interval above 0), +0.03 for app-lite from N = 10. A personal threshold hurts at almost every N: do "
+        "not use it.",
+    "- Limits: thresholds are tuned on pooled out-of-fold rows; the dataset's beats come from our PPG detector, "
+        "not Samsung's IBIs; the PPG pulse channel of the Watch 8 is still unmapped; this is cross-validation on the "
+        "study population, not a field result.",
+]
+
+
+def feature_sensor(name: str) -> str:
+    """The sensor a feature comes from. One trailing _pdev or _excess is stripped first. ValueError for a name with no
+    known sensor (the name is a column name, so it may appear in the message)."""
+    base = name
+    for suffix in ("_pdev", "_excess"):
+        if base.endswith(suffix):
+            base = base[: -len(suffix)]
+            break
+    for prefix, sensor in _SENSOR_PREFIXES:
+        if base.startswith(prefix):
+            return sensor
+    match = _COVERAGE_SENSOR.match(base)
+    if match and match.group(1) in STEP7_SENSORS:
+        return match.group(1)
+    raise ValueError(f"feature with no known sensor: {name}")
+
+
+def app_full_features(features, sensors=None, exclude_prefixes=APP_FULL_EXCLUDE) -> list[str]:
+    """The features whose sensor is in sensors (None: every STEP7 sensor) and whose name, without a trailing _pdev,
+    starts with none of exclude_prefixes. The order is kept. ValueError for a sensor name that is not in STEP7_SENSORS."""
+    if sensors is not None and any(s not in STEP7_SENSORS for s in sensors):
+        raise ValueError(f"sensors must be among {list(STEP7_SENSORS)}")
+    keep = set(STEP7_SENSORS if sensors is None else sensors)
+    out = []
+    for c in features:
+        base = c[: -len("_pdev")] if c.endswith("_pdev") else c
+        if feature_sensor(c) in keep and not base.startswith(tuple(exclude_prefixes)):
+            out.append(c)
+    return out
+
+
+def _pressure_part(name: str) -> str | None:
+    """The column part <x> of a pressure_<x>_<statistic> feature, with a trailing _pdev stripped; None for any other name.
+    ValueError for a pressure_ name whose statistic sf.pressure_features does not make."""
+    base = name[: -len("_pdev")] if name.endswith("_pdev") else name
+    if not base.startswith("pressure_"):
+        return None
+    for suffix in _PRESSURE_SUFFIXES:
+        if base.endswith(suffix):
+            return base[len("pressure_"): -len(suffix)]
+    raise ValueError(f"pressure feature with no known statistic: {name}")
+
+
+def app_field_features(features, pressure_col=APP_FIELD_PRESSURE_COL) -> list[str]:
+    """The app_field features: app_full_features over every sensor with APP_FIELD_EXCLUDE, then only the pressure features
+    of pressure_col (a column-name part such as "v1", with their _pdev; None drops them all). The order is kept.
+    cov_PRESSURE_pre and gapmax_PRESSURE_pre_s stay: they cover the one pressure stream the watch has."""
+    out = []
+    for c in app_full_features(features, None, APP_FIELD_EXCLUDE):
+        part = _pressure_part(c)
+        if part is None or (pressure_col is not None and part == pressure_col):
+            out.append(c)
+    return out
+
+
+def with_step7(raw: pd.DataFrame, raw7: pd.DataFrame, causal: bool) -> tuple[pd.DataFrame, dict]:
+    """A copy of raw (same index and row order) with the step-7 columns of raw7, matched on event_idx.
+
+    fpref_motion_active_frac is raw's motion_active_frac_pre taken before any replacement: the reference motion of the
+    FP rates (its name is never a model feature). Every column of sf.APP_LITE_KEYS that raw7 holds is added. With
+    causal, each pre-only column that raw and raw7 share (and that is not a row column) takes raw7's causal value. A
+    raw row with no raw7 row gets NaN. ValueError when event_idx is not unique in raw7.
+    """
+    if raw7["event_idx"].duplicated().any():
+        raise ValueError("event_idx must be unique in raw7")
+    out = raw.copy()
+    by_idx = raw7.set_index("event_idx")
+
+    def picked(c: str) -> np.ndarray:
+        return by_idx[c].reindex(raw["event_idx"]).to_numpy()
+
+    if "motion_active_frac_pre" in raw.columns:
+        out["fpref_motion_active_frac"] = raw["motion_active_frac_pre"].to_numpy(dtype=float)
+    else:
+        out["fpref_motion_active_frac"] = np.full(len(raw), np.nan)
+    lite = [c for c in sf.APP_LITE_KEYS if c in raw7.columns]
+    for c in lite:
+        out[c] = picked(c)
+    replaced = []
+    if causal:
+        replaced = [c for c in raw.columns
+                    if c in raw7.columns and sf.PRE_ONLY.search(c) and c not in _ROW_COLUMNS]
+        for c in replaced:
+            out[c] = picked(c)
+    matched = int(raw["event_idx"].isin(raw7["event_idx"]).sum())
+    counts = {"n_rows": _count(len(raw)), "n_matched": _count(matched), "n_unmatched": _count(len(raw) - matched),
+              "n_replaced_columns": len(replaced), "n_lite_columns": len(lite)}
+    return out, counts
+
+
+def add_person_baseline_causal(df: pd.DataFrame, columns, min_prior: int = 5,
+                               time_col: str = "emotion_ts") -> tuple[pd.DataFrame, list[str]]:
+    """Like add_person_baseline, but live-computable: c + "_pdev" is the value minus the median of the person's (group_id)
+    earlier non-NaN values of c, over the rows strictly before it in the order (time_col, event_idx). NaN when the value
+    is NaN or fewer than min_prior earlier values exist. Returns the copy, aligned to df's index, and the new names in
+    the order of columns.
+
+    Label-free: no arousal, valence, label or source is read. Run it on the full feature table before prepare_step4,
+    like add_person_baseline. It is the running median an app can keep: only the person's earlier windows count.
+    """
+    import bisect
+
+    keys = {"group": df["group_id"].to_numpy(), "time": df[time_col].to_numpy()}
+    if "event_idx" in df.columns:
+        keys["event"] = df["event_idx"].to_numpy()
+    order = pd.DataFrame(keys).assign(pos=np.arange(len(df))).sort_values(list(keys), kind="stable")
+    groups = order["group"].to_numpy()
+    blocks = np.split(order["pos"].to_numpy(), np.flatnonzero(groups[1:] != groups[:-1]) + 1)
+    out = df.copy()
+    names = []
+    for c in columns:
+        if c not in df.columns:
+            continue
+        values = df[c].astype(float).to_numpy()
+        result = np.full(len(df), np.nan)
+        for block in blocks:
+            prior = []  # the finite values seen so far, sorted
+            for p in block:
+                v = values[p]
+                m = len(prior)
+                if np.isfinite(v):
+                    if m and m >= min_prior:
+                        result[p] = v - (prior[m // 2] if m % 2 else (prior[m // 2 - 1] + prior[m // 2]) / 2)
+                    bisect.insort(prior, v)
+        out[f"{c}_pdev"] = result
+        names.append(f"{c}_pdev")
+    return out, names
+
+
+def step7_tables(raw: pd.DataFrame, raw7: pd.DataFrame, split: pd.DataFrame) -> tuple[dict[str, pd.DataFrame], dict]:
+    """The four step-7 tables of the fold people, each prepared as in Step 4, and the counts. The test people are dropped
+    first; people the split lacks are counted and dropped too. Keys: orig_retro (the Step 4 features, retrospective
+    person baseline), orig_causal (the same features, running baseline), causal_retro (causal pre-window features,
+    retrospective baseline), causal_causal (causal features, running baseline). ValueError when split lists a person
+    twice or when the four tables do not hold the same rows."""
+    if split["group_id"].duplicated().any():
+        raise ValueError("a person is listed more than once in the split")
+    folds = _fold_names(split)
+    fold_people = split.loc[split["part"].isin(folds), "group_id"].tolist()
+    test_people = split.loc[split["part"] == _TEST, "group_id"].tolist()
+    raw_people = set(raw["group_id"].tolist())
+    cv_raw = raw.loc[raw["group_id"].isin(fold_people)].reset_index(drop=True)
+    orig, merge = with_step7(cv_raw, raw7, causal=False)
+    caus, merge_causal = with_step7(cv_raw, raw7, causal=True)
+    columns = [*person_baseline_columns(orig.columns), *(c for c in sf.APP_LITE_FEATURES if c in orig.columns)]
+    tables, prepare = {}, {}
+    for key, frame, running in (("orig_retro", orig, False), ("orig_causal", orig, True),
+                                ("causal_retro", caus, False), ("causal_causal", caus, True)):
+        with_baseline = (add_person_baseline_causal if running else add_person_baseline)(frame, columns)[0]
+        tables[key], prepare[key] = prepare_step4(with_baseline)
+    ref = np.sort(tables["orig_retro"]["event_idx"].to_numpy())
+    if any(not np.array_equal(ref, np.sort(t["event_idx"].to_numpy())) for t in tables.values()):
+        raise ValueError("the four step-7 tables must hold the same rows")
+    counts = {"people_test_dropped": _count(len(raw_people & set(test_people))),
+              "people_not_in_split": _count(len(raw_people - set(split["group_id"].tolist()))),
+              "merge": merge, "merge_causal": merge_causal, "prepare": prepare["orig_retro"],
+              "cv_people": _count(cv_raw["group_id"].nunique()), "rows": _count(len(cv_raw))}
+    return tables, counts
+
+
+def step7_variants(tables: dict, sensors=None, c_sensitivity=(0.03, 0.3, 1.0), seed: int = 42,
+                   pressure_col=APP_FIELD_PRESSURE_COL) -> dict:
+    """The step-7 variants: name -> {"table", "features", "hr", "motion", "estimator" (unfitted), "note"}, in the order of
+    the report. Every estimator is the Step 4 logistic regression (L1, C=0.1), except the C sensitivity of app_lite,
+    which keeps the L1 penalty at each C of c_sensitivity. app_field (app_field_features with pressure_col) comes right
+    after app_full. ValueError (with a count) when a feature is not in its table."""
+    from sklearn.linear_model import LogisticRegression
+
+    final = tuned_estimator("logistic_regression", "l1 C=0.1", seed)
+    sensor_text = "all" if sensors is None else ", ".join(sensors)
+
+    def excess_spec(table: str, note: str, features: list) -> dict:
+        hr, motion = _excess_columns(features, True)
+        return {"table": table, "features": features, "hr": hr, "motion": motion, "estimator": final, "note": note}
+
+    def lite_spec(table: str, note: str, estimator) -> dict:
+        features = [*sf.APP_LITE_FEATURES, *(f"{c}_pdev" for c in sf.APP_LITE_FEATURES)]
+        hr, motion = _excess_columns(features, True, list(sf.APP_LITE_HR), list(sf.APP_LITE_MOTION))
+        return {"table": table, "features": features, "hr": hr, "motion": motion, "estimator": estimator, "note": note}
+
+    full = app_full_features(feature_set(tables["causal_causal"].columns, "pre_d3")["features"], sensors)
+    hr = [c for c in _HR_DEFAULTS if c in full]
+    motion = [c for c in full if _is_motion(c)]
+    if not hr or not motion:
+        hr, motion = None, None
+    field = app_field_features(feature_set(tables["causal_causal"].columns, "pre_d3")["features"], pressure_col)
+    field_hr = [c for c in _HR_DEFAULTS if c in field]
+    field_motion = [c for c in field if _is_motion(c)]
+    if not field_hr or not field_motion:
+        field_hr, field_motion = None, None
+    pressure_text = "none" if pressure_col is None else pressure_col
+    variants = {
+        "final_pre_d3": excess_spec("orig_retro", "the Step 4 final model, recomputed (should reproduce CV 0.6115)",
+                                    feature_set(tables["orig_retro"].columns, "pre_d3")["features"]),
+        "full_causal_retro": excess_spec("causal_retro", "causal filters and data cut at the moment; retrospective "
+                                         "person baseline", feature_set(tables["causal_retro"].columns, "pre_d3")["features"]),
+        "app_full": {"table": "causal_causal", "features": full, "hr": hr, "motion": motion, "estimator": final,
+                     "note": f"live-computable full model (sensors: {sensor_text})"},
+        "app_field": {"table": "causal_causal", "features": field, "hr": field_hr, "motion": field_motion,
+                      "estimator": final, "note": "Galaxy Watch 8 reproducible set (sensor probe): no HRM, total "
+                      f"steps only, pressure column {pressure_text}"},
+        "lite_raw": {"table": "orig_retro", "features": list(sf.APP_LITE_FEATURES), "hr": None, "motion": None,
+                     "estimator": final, "note": "app-lite, no person baseline, no HR excess"},
+        "lite_retro": lite_spec("orig_retro", "app-lite with a retrospective person baseline and HR in excess of "
+                                "motion", final),
+        "app_lite": lite_spec("orig_causal", "live-computable app-lite model", final),
+    }
+    for c in c_sensitivity:
+        variants[f"app_lite_l1_C{c:g}"] = lite_spec(
+            "orig_causal", f"app-lite, L1 penalty, C={c:g} (sensitivity)",
+            LogisticRegression(l1_ratio=1.0, solver="saga", C=c, class_weight="balanced", max_iter=5000,
+                               random_state=seed))
+    for name, spec in variants.items():
+        absent = sum(c not in tables[spec["table"]].columns for c in spec["features"])
+        if absent:
+            raise ValueError(f"{absent} features of {name} are missing from their table")
+    return variants
+
+
+def _post_motion_rates(jobs: list, fits: list, threshold: float) -> dict:
+    """The false-positive rate after motion, pooled over the folds: validation cut rows of class 0 whose early motion is
+    at or above the 75th percentile of that fold's training rows, and whose last-60-s motion is low. Low is below that
+    75th percentile, or at or below it when the 75th percentile is the training minimum (a floor, e.g. 0: most windows
+    sit there, so "below" would never be true). post_motion_rule says "lt_p75", "le_p75_at_floor" or "mixed" over the
+    folds, as high_motion_rule does. Each rate goes through _rate_k."""
+    fired, n = 0, 0
+    floors = set()
+    for job, fit in zip(jobs, fits):
+        post, meta = job["post"], job["meta"]
+        floors.add(post["at_floor"])
+        low = post["last60"] <= post["p75l"] if post["at_floor"] else post["last60"] < post["p75l"]
+        rows = (meta["cut"].to_numpy(dtype=bool) & (meta["y"].to_numpy() == 0)
+                & (post["early"] >= post["p75e"]) & low)
+        n += int(rows.sum())
+        fired += int((rows & (fit["proba"] >= threshold)).sum())
+    rule = "mixed" if len(floors) > 1 else ("le_p75_at_floor" if floors == {True} else "lt_p75")
+    return {"false_positive_rate_post_motion": _rate_k(fired, n), "n_post_motion_rows": _count(n),
+            "post_motion_rule": rule}
+
+
+def step7_cv(table: pd.DataFrame, split: pd.DataFrame, features: list, estimator, hr: list | None = None,
+             motion: list | None = None, high_motion_col: str = "fpref_motion_active_frac",
+             n_jobs: int = 5) -> tuple[dict, pd.DataFrame]:
+    """cv_evaluate for one model: train_cut cut_square, the threshold tuned for balanced accuracy on the pooled
+    out-of-fold cut rows (D7), the same folds, masks and motion rates. hr and motion give the HrExcess step (defaults as
+    in _excess_columns). The result adds n_features, features, hr_cols, motion_cols, and the false-positive rate after
+    motion: validation cut rows of class 0 whose lite_mv_active_frac_early is at or above, and whose
+    lite_mv_active_frac_last60 is low, the 75th percentile of the training rows; where that 75th percentile is the
+    training minimum, low means at or below it (post_motion_rule, see _post_motion_rates). None without those columns.
+    The second value is the out-of-fold frame, one row per labelled validation row: the caller keeps it private. A
+    failure gives {"error", "stage"} and an empty frame."""
+    from joblib import Parallel, delayed
+
+    excess_hr, excess_motion = _excess_columns(features, hr is not None or motion is not None, hr, motion)
+    _check_people(table, split)
+    folds = _fold_names(split)
+    part = _part_of(table, split)
+    labelled = table["label_high"].notna()
+    scored = _cut_rows(table, "cut_square")
+    arousal_cut = _cut_rows(table, "cut_arousal")
+    has_motion = high_motion_col in table.columns
+    has_post = {"lite_mv_active_frac_early", "lite_mv_active_frac_last60"} <= set(table.columns)
+    label = table["label_high"]
+    motion_values = table[high_motion_col] if has_motion else pd.Series(np.nan, index=table.index)
+    early = table["lite_mv_active_frac_early"].astype(float) if has_post else None
+    last60 = table["lite_mv_active_frac_last60"].astype(float) if has_post else None
+    jobs = []
+    for k, name in enumerate(folds):
+        train = part.isin([f for f in folds if f != name]) & labelled & scored
+        valid = (part == name) & labelled
+        p75 = motion_values[train].quantile(0.75) if has_motion else np.nan
+        top = motion_values[train].max() if has_motion else np.nan
+        job = {"X_tr": table.loc[train, features], "y_tr": label[train].astype(int).to_numpy(),
+               "X_va": table.loc[valid, features], "p75": float(p75), "ceiling": bool(p75 == top),
+               "meta": pd.DataFrame({"fold": k, "y": label[valid].astype(int).to_numpy(),
+                                     "cut": scored[valid].to_numpy(), "cut_arousal": arousal_cut[valid].to_numpy(),
+                                     "source": table.loc[valid, "source"].to_numpy(),
+                                     "motion": motion_values[valid].to_numpy(dtype=float)}),
+               "oof": table.loc[valid, ["group_id", "emotion_ts", "event_idx"]].reset_index(drop=True)}
+        if has_post:
+            p75l = float(last60[train].quantile(0.75))
+            job["post"] = {"early": early[valid].to_numpy(), "last60": last60[valid].to_numpy(),
+                           "p75e": float(early[train].quantile(0.75)), "p75l": p75l,
+                           "at_floor": bool(p75l == float(last60[train].min()))}
+        jobs.append(job)
+    try:
+        fits = Parallel(n_jobs=n_jobs)(delayed(_fit_fold)(estimator, features, job, k == 0, excess_hr, excess_motion)
+                                       for k, job in enumerate(jobs))
+        scores = _staged("score", _model_result, fits, jobs, has_motion, "balanced_accuracy")
+        cost = _staged("cost", _deploy_cost, fits[0]["pipe"], jobs[0]["X_va"])
+    except Exception as exc:  # as cv_evaluate: the class name and the stage only
+        return _failure(exc), pd.DataFrame(columns=list(_OOF_COLUMNS))
+    result = {**scores, **cost}
+    if has_post:
+        result.update(_post_motion_rates(jobs, fits, scores["threshold"]))
+    else:
+        result.update({"false_positive_rate_post_motion": None, "n_post_motion_rows": None, "post_motion_rule": None})
+    result.update({"n_features": len(features) + len(excess_hr or []), "features": list(features),
+                   "hr_cols": excess_hr, "motion_cols": excess_motion})
+    oof = pd.concat([job["oof"].assign(fold=job["meta"]["fold"].to_numpy(), y=job["meta"]["y"].to_numpy(),
+                                       cut=job["meta"]["cut"].to_numpy(), proba=fit["proba"])
+                     for job, fit in zip(jobs, fits)], ignore_index=True)
+    return result, oof[list(_OOF_COLUMNS)]
+
+
+def _sigmoid(x):
+    return 1.0 / (1.0 + np.exp(-x))
+
+
+def _logit(p):
+    return np.log(p / (1.0 - p))
+
+
+def _offset(y: np.ndarray, z: np.ndarray, prior_sd: float) -> float:
+    """The intercept shift of one person: the delta in [-5, 5] that minimises the negative log-likelihood of y at
+    z + delta, plus delta^2 / (2 prior_sd^2)."""
+    from scipy.optimize import minimize_scalar
+
+    def loss(delta: float) -> float:
+        u = z + delta
+        log_lik = y * -np.logaddexp(0.0, -u) + (1.0 - y) * -np.logaddexp(0.0, u)
+        return float(-log_lik.sum() + delta * delta / (2.0 * prior_sd * prior_sd))
+
+    return float(minimize_scalar(loss, bounds=(-5, 5), method="bounded").x)
+
+
+def _personal_threshold(y: np.ndarray, q: np.ndarray, fallback: float) -> float:
+    """The _THRESHOLDS value that maximises the balanced accuracy of q on y (both classes present). A tie goes to the
+    value nearest to fallback, then to the lower one."""
+    pos = y == 1
+    fired = q[None, :] >= _THRESHOLDS[:, None]
+    tpr = (fired & pos).sum(axis=1) / pos.sum()
+    tnr = (~fired & ~pos).sum(axis=1) / (~pos).sum()
+    bacc = np.round(0.5 * (tpr + tnr), 12)
+    best = _THRESHOLDS[bacc == bacc.max()]
+    return float(min(best, key=lambda t: (abs(t - fallback), t)))
+
+
+def _pooled_pred(y: np.ndarray, pred: np.ndarray) -> dict:
+    """Balanced accuracy and F1 of class 1 of the 0/1 predictions pred of y. Suppressed as _pooled_k: below K rows, or
+    with a confusion cell in 1..K-1."""
+    from sklearn.metrics import confusion_matrix
+
+    if len(y) < K or any(0 < c < K for c in confusion_matrix(y, pred, labels=[0, 1]).ravel()):
+        return {"balanced_accuracy": _suppressed(), "f1_class1": _suppressed()}
+    scores = _scores(y, pred.astype(float), 0.5)
+    return {"balanced_accuracy": scores["balanced_accuracy"], "f1_class1": scores["f1_class1"]}
+
+
+def _roc_main(y: np.ndarray, score: np.ndarray):
+    from sklearn.metrics import roc_auc_score
+
+    if len(y) < K or np.unique(y).size < 2:
+        return _suppressed()
+    return _safe_round(roc_auc_score(y, score))
+
+
+def _fold_bacc(y: np.ndarray, pred: np.ndarray, fold: np.ndarray, folds: list) -> list:
+    """The balanced accuracy of the 0/1 predictions in each fold; None for a fold with fewer than K rows."""
+    out = []
+    for k in folds:
+        m = fold == k
+        out.append(_scores(y[m], pred[m].astype(float), 0.5)["balanced_accuracy"] if int(m.sum()) >= K else None)
+    return out
+
+
+def _person_counts(person: np.ndarray, y: np.ndarray, pred: np.ndarray, n_people: int) -> np.ndarray:
+    """Per person, the confusion counts (tn, fp, fn, tp) of the 0/1 predictions, as an (n_people, 4) array."""
+    return np.bincount(person * 4 + 2 * y + pred, minlength=n_people * 4).reshape(n_people, 4)
+
+
+def _bacc_from_counts(c: np.ndarray) -> np.ndarray:
+    """The balanced accuracy of each row of (B, 4) confusion counts (tn, fp, fn, tp). A class with no rows is left out
+    of the mean; NaN when neither class has rows."""
+    tn, fp, fn, tp = c.T.astype(float)
+    pos_n, neg_n = tp + fn, tn + fp
+    with np.errstate(divide="ignore", invalid="ignore"):
+        sens, spec = tp / pos_n, tn / neg_n
+    return np.where((pos_n > 0) & (neg_n > 0), 0.5 * (sens + spec),
+                    np.where(pos_n > 0, sens, np.where(neg_n > 0, spec, np.nan)))
+
+
+def _bootstrap_gain(person: np.ndarray, y: np.ndarray, pred: np.ndarray, pred_general: np.ndarray, n_people: int,
+                    n_boot: int, seed: int) -> dict:
+    """The 2.5, 50 and 97.5 percentiles of the pooled main balanced accuracy of a variant minus general, over n_boot
+    resamples of the kept people (with replacement, np.random.default_rng(seed)). Each resample sums the per-person
+    confusion counts. Suppressed when fewer than K people are kept, or when either pooled scope is suppressed."""
+    if (n_people < K or _is_suppressed(_pooled_pred(y, pred)["balanced_accuracy"])
+            or _is_suppressed(_pooled_pred(y, pred_general)["balanced_accuracy"])):
+        return _suppressed()
+    counts, counts_general = _person_counts(person, y, pred, n_people), _person_counts(person, y, pred_general, n_people)
+    idx = np.random.default_rng(seed).integers(0, n_people, size=(n_boot, n_people))
+    gain = _bacc_from_counts(counts[idx].sum(axis=1)) - _bacc_from_counts(counts_general[idx].sum(axis=1))
+    gain = gain[np.isfinite(gain)]
+    if gain.size == 0:
+        return _suppressed()
+    lo, mid, hi = np.percentile(gain, [2.5, 50, 97.5])
+    return {"p2.5": _safe_round(lo), "p50": _safe_round(mid), "p97.5": _safe_round(hi)}
+
+
+def personal_tuning(oof: pd.DataFrame, threshold: float, ns=(10, 20, 30, 50), min_later: int = 10,
+                    prior_sd: float = 1.0, n_boot: int = 1000, seed: int = 42) -> dict:
+    """Per-person tuning after the first N surveys: each person's intercept offset and threshold are fitted on their
+    first N out-of-fold rows in time order, and their later rows are scored against the general model.
+
+    Only the people with at least N + min_later rows are kept. offset: the intercept shift delta (prior N(0, prior_sd^2))
+    added to the logit of the probability. threshold: the person's own threshold, the best balanced accuracy on the
+    first N rows (the general threshold when a class is missing there). offset_threshold: both. Per N and variant:
+    balanced accuracy and F1 of class 1 on the main (cut) and the realistic (all) later rows, suppressed as _pooled_k;
+    roc_auc_main for general and offset; per_fold balanced accuracy on the main rows; gain_vs_general (the variant minus
+    general, per fold); bootstrap_gain (percentiles of the pooled main gain over the resampled people). Aggregates only:
+    no person id, timestamp or row value.
+    """
+    if n_boot < 1:
+        raise ValueError("n_boot must be at least 1")
+    ordered = oof.sort_values(["emotion_ts", "event_idx"], kind="stable")
+    people = []  # (fold, y, p, cut) per person, in group_id order
+    for _, frame in ordered.groupby("group_id", sort=True):
+        p = np.clip(frame["proba"].to_numpy(dtype=float), 1e-6, 1 - 1e-6)
+        people.append((int(frame["fold"].max()), frame["y"].to_numpy(dtype=float), p,
+                       frame["cut"].to_numpy(dtype=bool)))
+    folds = sorted({person[0] for person in people})
+    by_n = {}
+    for n in ns:
+        kept = [person for person in people if len(person[1]) >= n + min_later]
+        frames, one_class_cal = [], 0
+        for pid, (fold, y, p, cut) in enumerate(kept):
+            z = _logit(p)
+            y_cal, p_cal, z_cal = y[:n], p[:n], z[:n]
+            delta = _offset(y_cal, z_cal, prior_sd)
+            off_cal = _sigmoid(z_cal + delta)
+            p_later, off_later = p[n:], _sigmoid(z[n:] + delta)
+            both = np.unique(y_cal).size == 2
+            one_class_cal += int(not both)
+            t_p = _personal_threshold(y_cal, p_cal, threshold) if both else threshold
+            t_o = _personal_threshold(y_cal, off_cal, threshold) if both else threshold
+            frames.append(pd.DataFrame({
+                "person": pid, "fold": fold, "y": y[n:].astype(int), "cut": cut[n:], "proba": p_later,
+                "offset": off_later, "general": (p_later >= threshold).astype(int),
+                "offset_pred": (off_later >= threshold).astype(int),
+                "threshold_pred": (p_later >= t_p).astype(int),
+                "offset_threshold_pred": (off_later >= t_o).astype(int)}))
+        later = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame(
+            {"person": [], "fold": [], "y": [], "cut": [], "proba": [], "offset": [], "general": [],
+             "offset_pred": [], "threshold_pred": [], "offset_threshold_pred": []})
+        main = later.loc[later["cut"].astype(bool)]
+        main_y = main["y"].to_numpy(dtype=int)
+        main_fold = main["fold"].to_numpy(dtype=int)
+        main_person = main["person"].to_numpy(dtype=int)
+        preds = {v: main[_PERSONAL_PRED[v]].to_numpy(dtype=int) for v in _PERSONAL}
+        variants, general_fold_bacc = {}, None
+        for v in _PERSONAL:
+            entry = {"main": _pooled_pred(main_y, preds[v]),
+                     "realistic": _pooled_pred(later["y"].to_numpy(dtype=int),
+                                               later[_PERSONAL_PRED[v]].to_numpy(dtype=int))}
+            if v in ("general", "offset"):
+                entry["roc_auc_main"] = _roc_main(main_y, main["proba" if v == "general" else "offset"]
+                                                  .to_numpy(dtype=float))
+            fold_bacc = _fold_bacc(main_y, preds[v], main_fold, folds)
+            entry["per_fold"] = _mean_std(fold_bacc)
+            if v == "general":
+                general_fold_bacc = fold_bacc
+            else:
+                gains = [None if a is None or b is None else _safe_round(a - b)
+                         for a, b in zip(fold_bacc, general_fold_bacc)]
+                entry["gain_vs_general"] = _mean_std(gains)
+                entry["bootstrap_gain"] = _bootstrap_gain(main_person, main_y, preds[v], preds["general"],
+                                                          len(kept), n_boot, seed)
+            variants[v] = entry
+        # the people left out (too few rows) and the other side of each split are counts too: a gap in 1..K-1 hides one
+        by_n[str(n)] = {"n_people": _count_gap(len(kept), len(people) - len(kept)),
+                        "n_later_rows_main": _count(len(main)), "n_later_rows_realistic": _count(len(later)),
+                        "n_people_one_class_cal": _count_gap(one_class_cal, len(kept) - one_class_cal),
+                        "variants": variants}
+    return {"ns": [int(n) for n in ns], "min_later": int(min_later), "prior_sd": float(prior_sd),
+            "threshold_global": float(threshold), "by_n": by_n}
+
+
+def causal_diff_report(orig: pd.DataFrame, causal: pd.DataFrame, features: list) -> dict:
+    """How far the causal pre-window features differ from the original ones, aligned on event_idx. A feature is compared
+    when both tables hold it, its values differ somewhere, and it is not a _pdev or lite_ column. Per feature: n (rows
+    where both values are finite; suppressed when the rows left out, N - n, are in 1..K-1, N being the rows of the
+    original table), spearman, rel_mad (the median |causal - original| over the IQR of the original, None at IQR 0) and
+    matters (Spearman below 0.95, or rel_mad above 0.1). Suppressed below K such rows or people. n_compared counts the
+    features with a result, n_matters those that matter."""
+    aligned = causal.set_index("event_idx")
+    ref_idx = orig["event_idx"].to_numpy()
+    person = orig["group_id"].to_numpy()
+    results = {}
+    for c in features:
+        if c.endswith("_pdev") or c.startswith("lite_") or c not in orig.columns or c not in causal.columns:
+            continue
+        o = orig[c].astype(float).to_numpy()
+        k = aligned[c].reindex(ref_idx).astype(float).to_numpy()
+        if np.array_equal(o, k, equal_nan=True):
+            continue
+        ok = np.isfinite(o) & np.isfinite(k)
+        n = int(ok.sum())
+        if n < K or np.unique(person[ok]).size < K:
+            results[c] = _suppressed()
+            continue
+        o_ok, k_ok = o[ok], k[ok]
+        rho = _safe_round(pd.Series(k_ok).corr(pd.Series(o_ok), method="spearman"))
+        q1, q3 = np.percentile(o_ok, [25, 75])
+        rel = None if q3 == q1 else _safe_round(np.median(np.abs(k_ok - o_ok)) / (q3 - q1))
+        matters = bool((rho is not None and rho < 0.95) or (rel is not None and rel > 0.1))
+        results[c] = {"n": _suppressed() if 0 < len(o) - n < K else _count(n), "spearman": rho, "rel_mad": rel,
+                      "matters": matters}
+    compared = [r for r in results.values() if "matters" in r]
+    return {"rule": "matters = Spearman < 0.95 or median |causal - original| > 0.1 × IQR",
+            "n_compared": len(compared), "n_matters": sum(r["matters"] for r in compared), "features": results}
+
+
+def lite_quality(table: pd.DataFrame) -> dict:
+    """Coverage and unit checks of the app-lite columns, aggregates only: the NaN share of each app-lite feature (None
+    when the table lacks it; through _rate_k, so 1..K-1 NaN rows or 1..K-1 present rows are suppressed), the per-window
+    median accelerometer magnitude (p05, p50, p95), and the rows with the error flag. The accelerometer is in m/s^2: its
+    median should sit near 9.8."""
+    n = len(table)
+    nan_frac = {}
+    for c in sf.APP_LITE_FEATURES:
+        nan_frac[c] = None if c not in table.columns else _rate_k(int(table[c].isna().sum()), n)
+    acc = (_quantiles(table["lite_check_acc_mag_median_pre"], table["group_id"])
+           if "lite_check_acc_mag_median_pre" in table.columns else None)
+    err = int((table["lite_err"] == 1).sum()) if "lite_err" in table.columns else None
+    return {"nan_frac": nan_frac, "acc_magnitude_median_pre": acc,
+            "lite_err_rows": None if err is None else _count(err),
+            "acc_unit_check": "m/s² expected: p50 near 9.8 (g units would give ~1)"}
+
+
+def run_step7(raw: pd.DataFrame, raw7: pd.DataFrame, split: pd.DataFrame, sensors=None, ns=(10, 20, 30, 50),
+              n_boot: int = 1000, c_sensitivity=(0.03, 0.3, 1.0), n_jobs: int = 5, seed: int = 42,
+              pressure_col=APP_FIELD_PRESSURE_COL) -> dict:
+    """The whole step-7 analysis, cross-validation only: the tables (step7_tables), the variants (step7_variants), one
+    cross-validated model each (step7_cv), and the per-person tuning of the four app-relevant variants. Returns
+    aggregates only: the out-of-fold frames stay in memory. A variant that fails is reported with its error and is left
+    out of the tuning. pressure_col is the pressure column of app_field (None: no pressure feature)."""
+    tables, counts = step7_tables(raw, raw7, split)
+    variants = step7_variants(tables, sensors, c_sensitivity, seed, pressure_col)
+    results, oofs = {}, {}
+    for name, spec in variants.items():
+        scores, oof = step7_cv(tables[spec["table"]], split, spec["features"], spec["estimator"], spec["hr"],
+                               spec["motion"], n_jobs=n_jobs)
+        results[name] = {"table": spec["table"], "note": spec["note"], **scores}
+        if name in _STEP7_KEEP:
+            oofs[name] = oof
+    tuning = {name: personal_tuning(oofs[name], results[name]["threshold"], ns=ns, n_boot=n_boot, seed=seed)
+              for name in _STEP7_KEEP if "error" not in results[name]}
+    pre = feature_set(tables["orig_retro"].columns, "pre_d3")["features"]
+    return {"experiment": "step7 app models (CV only; test people never used)",
+            "protocol": _STEP7_PROTOCOL,
+            "app_full_sensors": list(sensors) if sensors else "all (probe report not available: assumed every sensor exists)",
+            "app_full_excluded": list(APP_FULL_EXCLUDE),
+            "app_field_pressure_col": pressure_col, "app_field_excluded": list(APP_FIELD_EXCLUDE),
+            "counts": counts, "lite_quality": lite_quality(tables["orig_retro"]),
+            "causal_diff": causal_diff_report(tables["orig_retro"], tables["causal_retro"], pre),
+            "variants": results, "personal_tuning": tuning, "main_model_cv": main_model_context()}
+
+
+def step7_table(report: dict) -> pd.DataFrame:
+    """One row per variant of the report. A failed variant reads "error: <class> (<stage>)". Aggregates only."""
+    rows = []
+    for name, res in report["variants"].items():
+        if "error" in res:
+            rows.append([name, np.nan, f"error: {res['error']} ({res['stage']})", *[np.nan] * 10])
+            continue
+        rows.append([name, res["n_features"], _pm(res["balanced_accuracy"]), res["roc_auc"]["mean"],
+                     res["pr_auc"]["mean"], _pm(res["f1_class1"]), res["threshold"],
+                     _shown(res["scheduled_only"]["balanced_accuracy"]), _shown(res["realistic"]["balanced_accuracy"]),
+                     _shown(res["false_positive_rate_high_motion"]), _shown(res["false_positive_rate_low_motion"]),
+                     _shown(res["false_positive_rate_post_motion"]), res["size_kb"]])
+    return pd.DataFrame(rows, columns=list(_STEP7_COLUMNS))
+
+
+def _boot_cell(boot, key: str):
+    """One bootstrap percentile as a table cell: a suppressed block reads SUPPRESSED_TEXT, a missing value NaN."""
+    if boot is None:
+        return np.nan
+    if _is_suppressed(boot):
+        return SUPPRESSED_TEXT
+    return np.nan if boot.get(key) is None else boot[key]
+
+
+def step7_tuning_table(report: dict) -> pd.DataFrame:
+    """One row per (model, N, tuning variant) of the per-person tuning. Aggregates only."""
+    rows = []
+    for model, tune in report["personal_tuning"].items():
+        for n, block in tune["by_n"].items():
+            for variant, res in block["variants"].items():
+                gain = res.get("gain_vs_general")
+                boot = res.get("bootstrap_gain")
+                rows.append([model, int(n), variant, _split_cell(block["n_people"]),
+                             _split_cell(block["n_later_rows_main"]), _shown(res["main"]["balanced_accuracy"]),
+                             _shown(res["realistic"]["balanced_accuracy"]),
+                             np.nan if gain is None else _pm(gain),
+                             *(_boot_cell(boot, key) for key in ("p2.5", "p50", "p97.5"))])
+    return pd.DataFrame(rows, columns=list(_TUNING_COLUMNS))
+
+
+def _quantile_text(q) -> str:
+    if q is None:
+        return "n/a"
+    if _is_suppressed(q):
+        return SUPPRESSED_TEXT
+    return " / ".join(str(q[key]) for key in ("p05", "p50", "p95"))
+
+
+def write_step7_report(report: dict, name: str = "step7_app_models", verdict: list[str] | None = None) -> tuple:
+    """reports/<name>.json (the report) and reports/<name>.md: the setup, the unit check and app-lite coverage, the causal
+    differences, the results and per-person tables, the Step 4 model for context, and the verdict lines (or a
+    placeholder until they are written)."""
+    json_path = save_report(report, name)
+    counts, lite, diff = report["counts"], report["lite_quality"], report["causal_diff"]
+    sensors = report["app_full_sensors"]
+    sensor_text = ", ".join(sensors) if isinstance(sensors, list) else sensors
+    ctx = report.get("main_model_cv")
+    nan_rows = [{"feature": c, "NaN share": _shown(share)} for c, share in lite["nan_frac"].items()]
+    matters = [{"feature": c, "Spearman": r["spearman"], "rel. MAD": r["rel_mad"]}
+               for c, r in diff["features"].items() if r.get("matters")]
+    lines = [f"# Step 7: app models ({name})", "",
+             "Cross-validation only (5 person folds of Step 4a; the test people are never used).",
+             f"- Protocol: {report['protocol']}",
+             f"- App-full sensors: {sensor_text}. Excluded pedometer names: {', '.join(report['app_full_excluded'])}.",
+             "- App-field (Galaxy Watch 8 set, sensor probe): no HRM feature (hrm_*, cov_HRM_pre, gapmax_HRM_pre_s), "
+             f"the pedometer as in app-full, the PPG beat features kept (amplitude-free timing), pressure column "
+             f"{report['app_field_pressure_col'] or 'none'}. Gyroscope unit: training GYR is in °/s (motion_gyro_mean_pre "
+             "p50 ≈ 24.5): convert Android rad/s × 57.2958.",
+             f"- Counts: test people dropped {_cell(counts['people_test_dropped'])}, people not in the split "
+             f"{_cell(counts['people_not_in_split'])}, cv people {_cell(counts['cv_people'])}, rows "
+             f"{_cell(counts['rows'])}.",
+             "- Caveats: the thresholds are tuned on the pooled out-of-fold rows (D7), so they are optimistic. The "
+             "retrospective person baseline uses each person's future windows; the causal one only earlier windows.",
+             "- In the dataset the beats come from our PPG peak detector, while the app gets Samsung's IBIs.", "",
+             "## Unit check and app-lite coverage", "",
+             f"- {lite['acc_unit_check']}",
+             f"- Accelerometer magnitude per window, median (p05 / p50 / p95): {_quantile_text(lite['acc_magnitude_median_pre'])}.",
+             f"- Rows with the error flag (lite_err): {lite['lite_err_rows']}.", "",
+             "Share of NaN per app-lite feature:", "", *_md_table(pd.DataFrame(nan_rows)), "",
+             "## Causal vs zero-phase features", "",
+             f"- Rule: {diff['rule']}. Compared: {diff['n_compared']}; matters: {diff['n_matters']}.", ""]
+    lines += [*_md_table(pd.DataFrame(matters)), ""] if matters else ["No feature matters.", ""]
+    lines += ["## Results (CV, 5 person folds)", "",
+              "Balanced accuracy and F1 of class 1: mean ± std over the folds. FP = share of class-0 cut rows that fire, "
+              "split by motion at the 75th percentile of each fold's training rows. FP post-motion = early motion high "
+              "and last-60-s motion low.", "",
+              *_md_table(step7_table(report)), "",
+              "## Per-person tuning", "",
+              "Gain = the variant minus general, per fold (mean ± std). Bootstrap = the 2.5 / 50 / 97.5 percentiles of "
+              "the pooled main gain over resampled people.", "",
+              *_md_table(step7_tuning_table(report)), "",
+              "## Context: the Step 4 final model", ""]
+    if ctx is None:
+        lines.append("- reports/model_comparison.json not found.")
+    else:
+        lines += [f"- {ctx['family']} {ctx['candidate']}, {ctx['task']}: CV balanced accuracy "
+                  f"{_pm(ctx['balanced_accuracy'])}, ROC-AUC {ctx['roc_auc']}, F1 class 1 {ctx['f1_class1']}, "
+                  f"FP high motion {ctx['fp_high_motion']}, FP low motion {ctx['fp_low_motion']}.",
+                  f"- Source: {ctx['source']}. A different task and row set: compare with care."]
+    lines += ["", "## Verdict", "", *(verdict or [_STEP7_VERDICT_TODO])]
+    md_path = _write_atomic(REPORTS / f"{name}.md", "\n".join(lines) + "\n")
+    return json_path, md_path
+
+
+# Sensor levels for the unit check (the Step 7 units cell): per window the medians of the sensor levels, and the
+# quantiles over a random sample of windows. The values are the units' evidence (gyroscope rad/s or deg/s, accelerometer
+# m/s^2 or g, pressure hPa, light lux); no single window, person or path is ever reported.
+_LEVEL_STATS = ("gyr_mag_median", "acc_mag_median", "grav_mag_median", "light_median")
+_LEVEL_QUANTILES = (5, 25, 50, 75, 95)
+_MIN_PKL_BYTES = 1024  # the candidate rule of build_features (small_pkl_bytes)
+
+
+def _median_finite(values):
+    """The median of the finite values, or None when there are none."""
+    x = np.asarray(values, dtype=float)
+    x = x[np.isfinite(x)]
+    return float(np.median(x)) if x.size else None
+
+
+def _window_levels(window: dict) -> dict:
+    """The levels of one window: the median of each PRESSURE column under "pressure:<name part>" (sf._clean, as the
+    features name it), and the medians of the gyroscope, accelerometer and gravity magnitudes and of the light level. A
+    sensor with no finite value gives no key. A missing column raises; the caller counts the class name."""
+    out = {}
+    pressure = window.get("PRESSURE")
+    if pressure is not None and len(pressure):
+        for i, col in enumerate(pressure.columns):
+            out[f"pressure:{sf._clean(col)}"] = _median_finite(pd.to_numeric(pressure.iloc[:, i], errors="coerce"))
+    for stat, sensor in (("gyr_mag_median", "GYR"), ("acc_mag_median", "ACC"), ("grav_mag_median", "GRAV")):
+        df = window.get(sensor)
+        if df is not None and len(df):
+            xyz = df[["x", "y", "z"]].to_numpy(dtype=float)
+            out[stat] = _median_finite(np.sqrt(np.sum(xyz * xyz, axis=1)))
+    light = window.get("LIGHT")
+    if light is not None and len(light):
+        col = light["light_level"] if "light_level" in light.columns else light.iloc[:, 0]
+        out["light_median"] = _median_finite(pd.to_numeric(col, errors="coerce"))
+    return {k: v for k, v in out.items() if v is not None}
+
+
+def _level_block(pairs: list, n_sampled: int) -> dict:
+    """p05, p25, p50, p75, p95 and the IQR (p75 - p25) of the per-window values, from (person, value) pairs. Suppressed as
+    a whole below K windows or K people. n_windows is suppressed when n_sampled - n_windows (the sampled windows without
+    this statistic) is in 1..K-1. Never a min, a max or a single value."""
+    if len(pairs) < K or len({person for person, _ in pairs}) < K:
+        return _suppressed()
+    values = np.asarray([v for _, v in pairs], dtype=float)
+    q = dict(zip(_LEVEL_QUANTILES, np.percentile(values, _LEVEL_QUANTILES)))
+    block = {"n_windows": _count_gap(len(values), n_sampled - len(values))}
+    block.update({f"p{p:02d}": _safe_round(q[p]) for p in _LEVEL_QUANTILES})
+    block["iqr"] = _safe_round(q[75] - q[25])
+    return block
+
+
+def sensor_level_report(root, n_sample: int = 400, seed: int = 42) -> dict:
+    """Sensor levels of a random sample of event windows, for the unit check. Candidates are the events with a data.pkl of
+    at least _MIN_PKL_BYTES (as build_features selects them); n_sample of them are drawn with random.Random(seed). Each pkl
+    is loaded alone and dropped at once. Per statistic: the quantiles of the per-window values (_level_block), suppressed
+    below K windows or K people (the folder of the event's person is used for that count only). Errors are counted by
+    exception class name (_error_counts). Returns aggregates only: no path, person, folder name or single value. Nothing
+    prints."""
+    events, _ = _scan(root)
+    cands = sorted((d, j) for d, j, has_pkl in events
+                   if has_pkl and os.path.getsize(os.path.join(d, "data.pkl")) >= _MIN_PKL_BYTES)
+    sample = random.Random(seed).sample(cands, min(n_sample, len(cands)))
+    pairs = defaultdict(list)  # statistic -> [(person folder, value)]
+    errors = Counter()
+    for dirpath, _json_name in sample:
+        person = os.path.basename(os.path.dirname(dirpath))
+        try:
+            with open(os.path.join(dirpath, "data.pkl"), "rb") as f:
+                window = pickle.load(f)
+            levels = _window_levels(window)
+        except Exception as e:  # only the exception class name is kept
+            errors[type(e).__name__] += 1
+            continue
+        del window
+        for stat, value in levels.items():
+            pairs[stat].append((person, value))
+    pressure = sorted(key[len("pressure:"):] for key in pairs if key.startswith("pressure:"))
+    rep = {"n_sampled": _count(len(sample)),
+           "pressure": {name: _level_block(pairs[f"pressure:{name}"], len(sample)) for name in pressure}}
+    rep.update({stat: _level_block(pairs[stat], len(sample)) for stat in _LEVEL_STATS})
+    rep["n_errors"] = _error_counts(errors)
+    return rep
+
+
+# ---------------------------------------------------------------------------
+# 15. Step 7 export: the app models as JSON (for the replay tool and a Kotlin port)
+# ---------------------------------------------------------------------------
+# fit_app_model refits one step-7 model on the fold people only (the test people are dropped first). app_model_spec
+# writes what the app needs as plain numbers: the input order, the heart-rate-excess regressions, the imputer medians,
+# the scaler, the coefficients, the threshold and the person-baseline rule. score_from_spec is the numpy reference that
+# the replay tool and the Kotlin port copy. export_app_models checks it against the pipeline (1e-9, same decisions) and
+# writes the specs under data/models/ (never reports/); only counts and checks come back. Nothing prints.
+_APP_FORMAT = "thelpy-arousal-logreg"
+_APP_FORMAT_VERSION = 1
+_APP_SCORING = ("x = values in feature_order; missing -> impute_median; z = (x - scaler_mean) / scaler_scale; "
+                "logit = intercept + coef·z; p = 1 / (1 + exp(-logit)); alert when p >= threshold")
+_APP_BASELINE_METHOD = ("value minus the median of the same person's earlier windows (strictly earlier, non-missing "
+                        "values); missing when fewer than min_prior earlier values")
+_APP_TRAINING_ROWS = "cut_square rows of the 130 CV people; test people never used"
+_APP_THRESHOLD_NOTE = "tuned on pooled out-of-fold rows of 4/5-people fits, applied to the full refit"
+_APP_FEATURE_SPEC = "docs/model-feature-spec.md"
+# The unit of each input family, by feature-name prefix (the longest matching prefix names the family). The app must
+# send the sensor in the training unit; these notes say which.
+_APP_INPUT_UNITS = {
+    "motion_gyro_": "deg/s (training unit; Android TYPE_GYROSCOPE gives rad/s: multiply by 57.2958 before the "
+                    "feature code)",
+    "motion_linmag_": "m/s^2 (accelerometer incl. gravity before the gravity filter)",
+    "motion_active_frac_": "m/s^2 (accelerometer incl. gravity before the gravity filter)",
+    "motion_wrist_z_": "unitless (GRAV z / |GRAV|)",
+    "ppg_": "beat timing from the PPG pulse channel; HR in bpm, IBI in ms",
+    "hrm_v1_": "bpm (Samsung HR, dataset 12.5 Hz)",
+    "pressure_v1_": "hPa per minute (Android TYPE_PRESSURE)",
+    "pressure_": "dataset column of unknown unit (v2 altitude-like, v3 temperature-like, v4 = hPa duplicate)",
+    "light_": "log1p(lux), from light resampled to 1 Hz (last value per second)",
+    "ped_steps_": "steps (cumulative step counter gain)",
+    "cov_": "share of nominal samples",
+    "gapmax_": "seconds",
+    "lite_mv_": "(m/s^2)^2 per-second variance of |a| at 25 Hz",
+    "lite_hr_": "bpm / bpm per minute",
+    "lite_": "ms or share (IBI-based)",
+}
+
+
+def fit_app_model(table: pd.DataFrame, split: pd.DataFrame, features: list, estimator, hr: list | None = None,
+                  motion: list | None = None) -> dict:
+    """fit_final for an explicit feature list. The rows of the test people are dropped before any mask is built, then the
+    cut_square rows with a label train the pipeline (_make_pipe: the HrExcess step when hr is given). Returns the pipeline,
+    the features, hr, motion and the training counts as ints (_count them when reported). ValueError when the split does
+    not match the table (_check_people) or when no training row is left."""
+    _check_people(table, split)
+    fold_rows = table.loc[_part_of(table, split).isin(_fold_names(split))]  # the test rows are dropped here
+    train_rows = fold_rows.loc[_cut_rows(fold_rows, "cut_square")]
+    if train_rows.empty:
+        raise ValueError("no training rows")
+    features = list(features)
+    hr = None if hr is None else list(hr)
+    motion = None if motion is None else list(motion)
+    pipe = _make_pipe(estimator, features, hr, motion)
+    pipe.fit(train_rows[features], train_rows["label_high"].astype(int).to_numpy())
+    return {"pipe": pipe, "features": features, "hr": hr, "motion": motion, "n_train_rows": len(train_rows),
+            "n_train_people": int(train_rows["group_id"].nunique())}
+
+
+def _app_baseline(features: list[str]) -> dict | None:
+    """The person-baseline rule of an app model: None without an input ending in _pdev, else the suffix, the method, the
+    min_prior default of add_person_baseline_causal and the base names of the _pdev inputs."""
+    bases = [c[: -len("_pdev")] for c in features if c.endswith("_pdev")]
+    if not bases:
+        return None
+    min_prior = inspect.signature(add_person_baseline_causal).parameters["min_prior"].default
+    return {"suffix": "_pdev", "method": _APP_BASELINE_METHOD, "min_prior": int(min_prior), "columns": bases}
+
+
+def _app_input_units(features: list[str]) -> dict:
+    """The unit note of each input family, keyed by prefix. A feature (its _pdev suffix stripped) belongs to the longest
+    _APP_INPUT_UNITS prefix it starts with; only the prefixes that match at least one input are listed."""
+    used = set()
+    for c in features:
+        name = c[: -len("_pdev")] if c.endswith("_pdev") else c
+        matches = [p for p in _APP_INPUT_UNITS if name.startswith(p)]
+        if matches:
+            used.add(max(matches, key=len))
+    return {p: _APP_INPUT_UNITS[p] for p in _APP_INPUT_UNITS if p in used}
+
+
+def app_model_spec(fitted: dict, threshold: float, name: str, version: str, extra: dict | None = None) -> dict:
+    """The JSON-ready description of one fitted app model, read from its fitted pipeline (never recomputed). ValueError
+    when the pipeline is not the app layout (a logistic regression; the numeric columns of the preprocessor are exactly
+    feature_order; no categorical column), when a value is not finite, or when the threshold is outside (0, 1)."""
+    import datetime
+    import sklearn
+    from sklearn.linear_model import LogisticRegression
+
+    pipe, features = fitted["pipe"], [str(c) for c in fitted["features"]]
+    model, prep = pipe.named_steps["model"], pipe.named_steps["prep"]
+    if not isinstance(model, LogisticRegression):
+        raise ValueError("an app model is a logistic regression")
+    if not 0 < threshold < 1:
+        raise ValueError("threshold must be in (0, 1)")
+    hr_block, excess = None, []
+    if "hr_excess" in pipe.named_steps:
+        step = pipe.named_steps["hr_excess"]
+        hr_cols, motion_cols = list(step.hr_cols_), list(step.motion_cols_)
+        excess = [f"{h}_excess" for h in hr_cols]
+        hr_block = {"hr_cols": hr_cols, "motion_cols": motion_cols,
+                    "motion_impute": {c: float(step.medians_[c]) for c in motion_cols},
+                    "regressions": {h: {"intercept": float(step.regressions_[h].intercept_),
+                                        "coef": {c: float(v) for c, v in zip(motion_cols, step.regressions_[h].coef_)}}
+                                    for h in hr_cols}}
+    order = [*features, *excess]
+    numeric = [list(cols) for name_, _, cols in prep.transformers_ if name_ == "num"]
+    categorical = [list(cols) for name_, _, cols in prep.transformers_ if name_ == "cat"]
+    if numeric != [order] or any(categorical):
+        raise ValueError("the preprocessor is not the app layout: the numeric columns must be feature_order")
+    num = prep.named_transformers_["num"]
+    impute, scale = num.named_steps["impute"].statistics_, num.named_steps["scale"]
+    if len(impute) != len(order) or len(scale.mean_) != len(order) or len(scale.scale_) != len(order):
+        raise ValueError("the imputer and the scaler must hold one value per feature")
+    spec = {"format": _APP_FORMAT, "format_version": _APP_FORMAT_VERSION, "model": name, "version": version,
+            "created": datetime.date.today().isoformat(), "sklearn_version": sklearn.__version__,
+            "input_features": features, "input_units": _app_input_units(features), "hr_excess": hr_block,
+            "feature_order": order,
+            "impute_median": np.asarray(impute, dtype=float).tolist(),
+            "scaler_mean": np.asarray(scale.mean_, dtype=float).tolist(),
+            "scaler_scale": np.asarray(scale.scale_, dtype=float).tolist(),
+            "coef": np.asarray(model.coef_[0], dtype=float).tolist(), "intercept": float(model.intercept_[0]),
+            "threshold": float(threshold), "person_baseline": _app_baseline(features), "scoring": _APP_SCORING,
+            "training": {"n_rows": _count(fitted["n_train_rows"]), "n_people": _count(fitted["n_train_people"]),
+                         "rows": _APP_TRAINING_ROWS},
+            **(extra or {})}
+    try:
+        json.dumps(spec, allow_nan=False)
+    except ValueError as exc:  # a NaN or an infinity somewhere in the spec
+        raise ValueError("a value of the model spec is not finite") from exc
+    return spec
+
+
+def score_from_spec(spec: dict, X: pd.DataFrame) -> np.ndarray:
+    """The class-1 probabilities of an app_model_spec, in numpy only: the reference the replay tool and the Kotlin port
+    copy. X needs the input_features columns. Heart rate in excess of motion: motion NaN -> motion_impute, pred = intercept
+    + sum of coef[m] * motion[m], excess = hr - pred (NaN when hr is NaN). Then feature_order, a missing value ->
+    impute_median, z = (x - scaler_mean) / scaler_scale, p = 1 / (1 + exp(-(intercept + coef . z))). ValueError for
+    another format or an order that does not match the spec."""
+    if spec.get("format") != _APP_FORMAT or spec.get("format_version") != _APP_FORMAT_VERSION:
+        raise ValueError(f"not a {_APP_FORMAT} spec, version {_APP_FORMAT_VERSION}")
+    features = list(spec["input_features"])
+    he = spec["hr_excess"]
+    hr_cols = list(he["hr_cols"]) if he is not None else []
+    if list(spec["feature_order"]) != [*features, *(f"{h}_excess" for h in hr_cols)]:
+        raise ValueError("feature_order is not the input features followed by the excess columns")
+    columns = [np.asarray(X[features], dtype=float)]
+    if he is not None:
+        motion_cols = list(he["motion_cols"])
+        motion = np.asarray(X[motion_cols], dtype=float)
+        fill = np.asarray([he["motion_impute"][c] for c in motion_cols], dtype=float)
+        motion = np.where(np.isnan(motion), fill, motion)
+        for h in hr_cols:
+            reg = he["regressions"][h]
+            coef = np.asarray([reg["coef"][c] for c in motion_cols], dtype=float)
+            columns.append((np.asarray(X[h], dtype=float) - (reg["intercept"] + motion @ coef))[:, None])
+    values = np.hstack(columns)
+    values = np.where(np.isnan(values), np.asarray(spec["impute_median"], dtype=float), values)
+    z = (values - np.asarray(spec["scaler_mean"], dtype=float)) / np.asarray(spec["scaler_scale"], dtype=float)
+    logit = spec["intercept"] + z @ np.asarray(spec["coef"], dtype=float)
+    with np.errstate(over="ignore"):
+        return 1.0 / (1.0 + np.exp(-logit))
+
+
+def write_model_spec(spec: dict, path, data_dir=DATA_DIR) -> dict:
+    """Writes an app_model_spec as JSON to path, which must be under data_dir and never under reports/ (_data_path). The
+    parent folders are created. The text goes through a temp file in the same folder and os.replace (_write_atomic), and
+    json.dumps refuses a NaN or an infinity before any file is touched. Returns the size only."""
+    p = _data_path(path, data_dir, "a model spec")
+    _write_atomic(p, json.dumps(spec, indent=2, allow_nan=False))
+    return {"size_kb": round(p.stat().st_size / 1024, 1)}
+
+
+def _project_path(path) -> str:
+    """The path relative to the project root (the parent of reports/) when it lies there, else only its file name, so no
+    home directory is ever reported."""
+    try:
+        return Path(path).resolve().relative_to(REPORTS.resolve().parent).as_posix()
+    except ValueError:
+        return Path(path).name
+
+
+def export_app_models(raw: pd.DataFrame, raw7: pd.DataFrame, split: pd.DataFrame, models_dir,
+                      report_name: str = "step7_app_models", names=("app_field", "app_full", "app_lite"),
+                      version: str = "step7-2026-11-25", sensors=None,
+                      pressure_col=APP_FIELD_PRESSURE_COL) -> dict:
+    """Refits the named step-7 models on the fold people (fit_app_model), writes each as a model spec under models_dir
+    (data/models by the caller, never reports/), and checks it against its pipeline: score_from_spec must agree with
+    predict_proba to 1e-9 and give the same decisions at the threshold. The variants come from reports/<report_name>.json
+    (run_step7's report); the features are recomputed here, and a mismatch means the data or the code changed since the run
+    (ValueError). A missing or failed variant is a ValueError too. pressure_col must match the run's app_field column.
+    Returns the aggregates and the checks only; each path is relative to the project root (see _project_path)."""
+    report_path = REPORTS / f"{report_name}.json"
+    if not report_path.exists():
+        raise ValueError(f"reports/{report_name}.json is missing: run run_step7 and save its report first")
+    entries = json.loads(report_path.read_text(encoding="utf-8"))["variants"]
+    for name in names:
+        if name not in entries or "error" in entries[name]:
+            raise ValueError(f"variant {name} is missing or failed in the report")
+    tables, _ = step7_tables(raw, raw7, split)
+    variants = step7_variants(tables, sensors, pressure_col=pressure_col)
+    for name in names:  # every features check before any model is fitted or written
+        variant, entry = variants[name], entries[name]
+        same = (variant["table"] == entry["table"] and variant["features"] == entry["features"]
+                and variant["hr"] == entry["hr_cols"] and variant["motion"] == entry["motion_cols"])
+        if not same:
+            raise ValueError(f"the features of {name} differ from the report: the data or the code changed since the run")
+    out = {}
+    for name in names:
+        variant, entry = variants[name], entries[name]
+        table, features = tables[variant["table"]], variant["features"]
+        fitted = fit_app_model(table, split, features, variant["estimator"], variant["hr"], variant["motion"])
+        threshold = float(entry["threshold"])
+        spec = app_model_spec(fitted, threshold, name, version, extra={
+            "cv": {"balanced_accuracy": entry["balanced_accuracy"]["mean"],
+                   "balanced_accuracy_std": entry["balanced_accuracy"]["std"],
+                   "roc_auc": entry["roc_auc"]["mean"], "threshold_note": _APP_THRESHOLD_NOTE},
+            "feature_spec": _APP_FEATURE_SPEC})
+        X = table[features]  # step7_tables holds the fold people only
+        p_ref = score_from_spec(spec, X)
+        p_pipe = fitted["pipe"].predict_proba(X)[:, 1]
+        diff = float(np.max(np.abs(p_ref - p_pipe)))
+        if not diff <= 1e-9:
+            raise ValueError(f"{name}: the reference scoring differs from the pipeline")
+        agree = float(np.mean((p_ref >= threshold) == (p_pipe >= threshold)))
+        if agree != 1.0:
+            raise ValueError(f"{name}: the decisions differ from the pipeline")
+        path = Path(models_dir) / f"{name}.json"
+        size = write_model_spec(spec, path, DATA_DIR)
+        out[name] = {"path": _project_path(path), "n_input_features": len(features), "threshold": threshold,
+                     "n_train_rows": _count(fitted["n_train_rows"]), "n_train_people": _count(fitted["n_train_people"]),
+                     "parity_max_abs_diff": diff, "decision_agreement": agree, "size_kb": size["size_kb"]}
+    return out

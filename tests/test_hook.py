@@ -452,6 +452,8 @@ def runner(root):
     NB_TOOL_SYNC,
     NB_TOOL_RUN,
     "uv run python -I src/nb_tool.py run --tags setup,step4 --timeout 600",
+    "uv run python -I src/nb_tool.py run --tags step7-extract --allow-drive",
+    "uv run python -I src/nb_tool.py run --tags step7-extract --timeout 600 --allow-drive",
 ])
 def test_runner_allowed_with_the_pin(root, runner, command):
     proc = run_pinned_hook(root, command, pin=runner)
@@ -478,8 +480,17 @@ def test_runner_blocked_when_the_file_changed_after_the_pin(root, runner):
     assert "changed since Maciej pinned it" in proc.stderr
 
 
+def test_runner_with_allow_drive_is_blocked_with_a_wrong_pin(root, runner):
+    proc = run_pinned_hook(root, NB_TOOL_RUN + " --allow-drive", pin="0" * 64)
+    assert proc.returncode == BLOCKED, proc.stderr
+    assert "changed since Maciej pinned it" in proc.stderr
+
+
 @pytest.mark.parametrize("command", [
-    pytest.param("uv run python -I src/nb_tool.py run --tags step4 --allow-drive", id="allow-drive"),
+    pytest.param("uv run python -I src/nb_tool.py run --tags x --allow-drive --timeout 600", id="allow-drive-before-timeout"),
+    pytest.param("uv run python -I src/nb_tool.py sync --allow-drive", id="sync-allow-drive"),
+    pytest.param("uv run python -I src/nb_tool.py run --tags x --allow-drive --allow-drive", id="allow-drive-twice"),
+    pytest.param("uv run python -I src/nb_tool.py run --tags x --allow-drive; cat y", id="allow-drive-semicolon"),
     pytest.param("uv run python -I src/nb_tool.py run --tags step4 --root x", id="root-flag"),
     pytest.param("uv run python -I src/nb_tool.py sync; cat x", id="semicolon"),
     pytest.param("uv run python -I src/nb_tool.py sync | cat", id="pipe"),

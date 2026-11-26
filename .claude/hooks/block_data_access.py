@@ -83,7 +83,8 @@ GLOB_DIR = re.compile(r"(^|/)(data|notebooks)(/|$)")
 # The notebook runner (src/nb_tool.py) is the one script Bash may run past the checks below: this
 # exact command (python -I: no script directory on sys.path) from the project root, while the file
 # still has the hash Maciej pinned here.
-NB_TOOL_CMD = re.compile(r"uv run python -I src/nb_tool\.py (sync|run --tags [a-z0-9_-]+(,[a-z0-9_-]+)*( --timeout [0-9]+)?)")
+# --allow-drive: Maciej's decision 2026-11-25, plan item C2.
+NB_TOOL_CMD = re.compile(r"uv run python -I src/nb_tool\.py (sync|run --tags [a-z0-9_-]+(,[a-z0-9_-]+)*( --timeout [0-9]+)?( --allow-drive)?)")
 NB_TOOL_SHA256 = "2aba4cc9b803b1ac89e3ecb58456451982adaa94d0417315a24f12d3915723fa"  # sha256sum src/nb_tool.py; Maciej re-pins after every change to that file
 
 

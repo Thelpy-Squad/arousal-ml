@@ -369,3 +369,108 @@ EXPORT_MODEL = "/home/orion/Work/uni-ml-project/data/models/step4_final.joblib"
 EXPORT_REPORT = "/home/orion/Work/uni-ml-project/reports/results_report.md"
 EXPORT_ZIP = "/home/orion/Downloads/uniml-model-results-2026-11-20.zip"
 print(sm.export_model_bundle(EXPORT_MODEL, EXPORT_REPORT, EXPORT_ZIP))
+
+# %% [markdown]
+# ## Step 6 (side experiment): deviation detector, cross-validation only
+#
+# Does the watch catch arousal **outside the neutral band** (either direction), rather than high vs low?
+# Class 1 = arousal < 40 or > 60, class 0 = arousal in [40, 60]; valence is not used. Variant a leaves exact-50
+# answers out (D5), variant b keeps them as class 0. Same 5 person folds as Step 4; the test people are dropped
+# first and never used. Models: logistic regression L1 C=0.1 (the final setting) on pre_d3 with and without
+# |person-centred| heart-rate / motion / HR-excess features, and gradient boosting with them. The final model is
+# not touched. Results: `reports/step6_deviation.md` (aggregates only).
+
+# %% tags=["step6"]
+import sys, importlib
+sys.path.insert(0, "/home/orion/Work/uni-ml-project/src")
+import pandas as pd
+import safe_ml as sm
+importlib.reload(sm)
+FEATURES = "/home/orion/Work/uni-ml-project/data/processed/features.parquet"
+SPLIT_PATH = "/home/orion/Work/uni-ml-project/data/processed/split.parquet"
+split = sm.load_split(SPLIT_PATH)
+raw = pd.read_parquet(FEATURES)
+raw_d3, pdev_cols = sm.add_person_baseline(raw, sm.person_baseline_columns(raw.columns))
+step6 = sm.run_step6(raw_d3, split)
+step6_files = sm.write_step6_report(step6)
+sm.step6_table(step6)
+
+# %% [markdown]
+# ## Step 7: app models (feature extraction, reads the external drive)
+#
+# One pass over the raw windows: the causal variant of the pre-window features (data cut at the moment, one-pass
+# filters) and the app-lite features (beats + per-second variance of |a| at 25 Hz, as the Thelpy watch sends).
+# Output: `data/processed/features_step7.parquet` (never git); counts only in `reports/step7_extract.json`.
+
+# %% tags=["step7-extract"]
+import sys, importlib
+sys.path.insert(0, "/home/orion/Work/thelpy/uni-ml-project/src")
+import sensor_features, safe_ml as sm
+importlib.reload(sensor_features)
+importlib.reload(sm)
+DATA_ROOT = "/run/media/orion/My Passport/LarField"
+OUT7 = "/home/orion/Work/thelpy/uni-ml-project/data/processed/features_step7.parquet"
+res7 = sm.build_features(DATA_ROOT, OUT7, n_jobs=4, kind="step7")
+print("saved:", sm.save_report(res7, "step7_extract"))
+
+# %% [markdown]
+# ## Step 7: app models (cross-validation only; the test people are never used)
+#
+# Same 5 person folds and protocol as Step 4 (D5, D7). Variants: the Step 4 final model recomputed; the causal full
+# model (filters cut at the moment, running person baseline); app-lite (beats + per-second motion variance, as the
+# Thelpy watch sends) with and without person baselines; app_field = the Galaxy Watch 8 reproducible set. Per-person tuning: after a person's first N surveys, their
+# own intercept offset and threshold, scored on their later surveys only. Exertion false positives as in Step 4, plus
+# post-motion windows. Results: `reports/step7_app_models.md` (aggregates only).
+
+# %% tags=["step7"]
+import sys, importlib
+sys.path.insert(0, "/home/orion/Work/thelpy/uni-ml-project/src")
+import pandas as pd
+import sensor_features, safe_ml as sm
+importlib.reload(sensor_features)
+importlib.reload(sm)
+FEATURES = "/home/orion/Work/thelpy/uni-ml-project/data/processed/features.parquet"
+FEATURES7 = "/home/orion/Work/thelpy/uni-ml-project/data/processed/features_step7.parquet"
+SPLIT_PATH = "/home/orion/Work/thelpy/uni-ml-project/data/processed/split.parquet"
+split = sm.load_split(SPLIT_PATH)
+step7 = sm.run_step7(pd.read_parquet(FEATURES), pd.read_parquet(FEATURES7), split)
+step7_files = sm.write_step7_report(step7, verdict=sm.STEP7_VERDICT)
+sm.step7_table(step7)
+
+# %% [markdown]
+# ## Step 7: sensor levels for the unit check (reads the external drive)
+#
+# 400 random windows: per pressure column, gyroscope, accelerometer, gravity and light, quantiles of the per-window
+# median (k-suppressed). Decides which pressure column is hPa and the gyroscope unit. Saved to `reports/step7_units.json`.
+
+# %% tags=["step7-units"]
+import sys, importlib
+sys.path.insert(0, "/home/orion/Work/thelpy/uni-ml-project/src")
+import sensor_features, safe_ml as sm
+importlib.reload(sensor_features)
+importlib.reload(sm)
+DATA_ROOT = "/run/media/orion/My Passport/LarField"
+print("saved:", sm.save_report(sm.sensor_level_report(DATA_ROOT), "step7_units"))
+
+# %% [markdown]
+# ## Step 7 export: app models as JSON (for the replay tool and a Kotlin port)
+#
+# Refits app_field (the Galaxy Watch 8 set), app_full and app_lite on all CV people (never the test people) and writes
+# `data/models/app_field.json`, `data/models/app_full.json` and `data/models/app_lite.json` (never git): feature order,
+# imputer medians, scaler, coefficients, intercept, threshold.
+# Feature formulas: `docs/model-feature-spec.md`. Counts and the parity check only in `reports/step7_export.json`.
+
+# %% tags=["step7-export"]
+import sys, importlib
+sys.path.insert(0, "/home/orion/Work/thelpy/uni-ml-project/src")
+import pandas as pd
+import sensor_features, safe_ml as sm
+importlib.reload(sensor_features)
+importlib.reload(sm)
+FEATURES = "/home/orion/Work/thelpy/uni-ml-project/data/processed/features.parquet"
+FEATURES7 = "/home/orion/Work/thelpy/uni-ml-project/data/processed/features_step7.parquet"
+SPLIT_PATH = "/home/orion/Work/thelpy/uni-ml-project/data/processed/split.parquet"
+MODELS_DIR = "/home/orion/Work/thelpy/uni-ml-project/data/models"
+split = sm.load_split(SPLIT_PATH)
+exported = sm.export_app_models(pd.read_parquet(FEATURES), pd.read_parquet(FEATURES7), split, MODELS_DIR)
+print("saved:", sm.save_report(exported, "step7_export"))

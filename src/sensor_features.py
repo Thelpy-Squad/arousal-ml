@@ -9,8 +9,12 @@ early = [-150, -90). Names are <sensor>_<feature>_<segment>. Exceptions: the fla
 light_missing, ped_missing), the window-level cov_*, gapmax_*_s and hrm_<col>_valid_frac, and the
 two derived names motion_pre_minus_post and ped_state_nonzero_frac.
 
-Filters are zero-phase (filtfilt), so pre-segment motion and PPG values also use a little signal
-after the pre segment. A causal filter would be needed for a real-time model that uses pre only.
+Two modes. The default (causal=False) uses the whole window with zero-phase filters (filtfilt), so
+pre-segment motion and PPG values also use a little signal after the moment. causal=True cuts the
+samples at or after emotion_ts first, uses one-pass filters started at their first value, and drops
+the PPG beats in the first 2 s of a run (the start-up transient). That is what a live app can compute.
+app_lite_features is the part the Thelpy watch app sends (beats and per-second variance of |a| at 25 Hz),
+and step7_features is the causal pre features plus app_lite_features.
 """
 from __future__ import annotations
 
@@ -45,6 +49,10 @@ PPG_PEAK_HALF_WIDTH_HZ = 0.1
 PED_CUMULATIVE = ("steps", "walking_steps", "running_steps", "distance", "calories")
 PED_RATE = ("speed", "freq")
 PED_COLUMNS = (*PED_CUMULATIVE, *PED_RATE, "state")
+PPG_CAUSAL_WARMUP_S = 2.0  # causal mode: beats in the first 2 s of a run are dropped (filter start-up)
+PRE_ONLY = re.compile(r"_(pre|early)(_s)?$")  # the names of the pre and early segments (as safe_ml._PRE_ONLY)
+LITE_ACC_HZ = 25.0  # app-lite: the rate of the watch's accelerometer
+LITE_ACTIVE_VAR = 0.01  # app-lite: a per-second variance above this (a std above 0.1 m/s^2) is active
 
 
 # ---------------------------------------------------------------------------
@@ -183,6 +191,21 @@ def _timestamp(value) -> pd.Timestamp | None:
     return None if pd.isna(t) else t
 
 
+def _before(value, t: pd.Timestamp):
+    """value with only the rows strictly before t, when it is a DataFrame with a DatetimeIndex. Other values
+    come back unchanged. Raises TypeError when the index cannot be compared with t (another time zone)."""
+    if not isinstance(value, pd.DataFrame) or not isinstance(value.index, pd.DatetimeIndex):
+        return value
+    return value[value.index < t]
+
+
+def _causal_filter(sos: np.ndarray, x: np.ndarray) -> np.ndarray:
+    """One-pass filter of a 1-D array with second-order sections, started at the steady state for x[0]
+    (no start-up transient from zero). Each output uses the past of x only."""
+    zi = signal.sosfilt_zi(sos) * x[0]
+    return signal.sosfilt(sos, x, zi=zi)[0]
+
+
 # ---------------------------------------------------------------------------
 # Motion: ACC (linear acceleration), GRAV (orientation only), GYR (rotation)
 # ---------------------------------------------------------------------------
@@ -203,24 +226,32 @@ def _xyz(df) -> tuple[pd.DatetimeIndex, np.ndarray] | None:
     return d.index, d.to_numpy(dtype=float)
 
 
-def _gravity_removed(xyz: np.ndarray) -> np.ndarray:
+def _gravity_removed(xyz: np.ndarray, causal: bool = False) -> np.ndarray:
     """xyz minus its low-passed part, per contiguous run of finite grid points. Runs of 9 points or
-    fewer give NaN (the zero-phase filter needs more samples than its padding)."""
-    b, a = signal.butter(ACC_GRAVITY_ORDER, ACC_GRAVITY_CUT_HZ, btype="low", fs=ACC_GRID_HZ)
+    fewer give NaN (the zero-phase filter needs more samples than its padding). causal: a one-pass
+    filter per run instead (see _causal_filter), so each value uses the past of its run only."""
+    if causal:
+        sos = signal.butter(ACC_GRAVITY_ORDER, ACC_GRAVITY_CUT_HZ, btype="low", fs=ACC_GRID_HZ, output="sos")
+    else:
+        b, a = signal.butter(ACC_GRAVITY_ORDER, ACC_GRAVITY_CUT_HZ, btype="low", fs=ACC_GRID_HZ)
     out = np.full(xyz.shape, np.nan)
     for start, stop in _runs(np.all(np.isfinite(xyz), axis=1)):
         seg = xyz[start:stop]
         if len(seg) > 9:
-            out[start:stop] = seg - signal.filtfilt(b, a, seg, axis=0)
+            if causal:
+                low = np.column_stack([_causal_filter(sos, seg[:, c]) for c in range(seg.shape[1])])
+            else:
+                low = signal.filtfilt(b, a, seg, axis=0)
+            out[start:stop] = seg - low
     return out
 
 
-def _linear_magnitude(acc) -> pd.Series | None:
+def _linear_magnitude(acc, causal: bool = False) -> pd.Series | None:
     """|ACC - gravity| on a 50 Hz grid, gravity being the low-passed ACC. Needs no GRAV. None without ACC."""
     if acc is None:
         return None
     grid, xyz = _resample(acc[0], acc[1], 1.0 / ACC_GRID_HZ)
-    return pd.Series(np.linalg.norm(_gravity_removed(xyz), axis=1), index=grid).dropna()
+    return pd.Series(np.linalg.norm(_gravity_removed(xyz, causal=causal), axis=1), index=grid).dropna()
 
 
 def _active_fraction(lin: pd.Series, emotion_ts) -> dict:
@@ -233,7 +264,7 @@ def _active_fraction(lin: pd.Series, emotion_ts) -> dict:
             for seg in SEGMENTS}
 
 
-def motion_features(acc, grav, gyr, emotion_ts) -> dict:
+def motion_features(acc, grav, gyr, emotion_ts, *, causal: bool = False) -> dict:
     """Wrist motion. A missing or corrupt input leaves its own features NaN.
 
     linmag_* : magnitude of linear acceleration (ACC minus its low-passed part, >= 0), mean, std, p90.
@@ -242,9 +273,10 @@ def motion_features(acc, grav, gyr, emotion_ts) -> dict:
     gyro_* : magnitude of the rotation rate (GYR).
     wrist_z_* : GRAV z / |GRAV|, the orientation of the wrist (GRAV only).
     motion_pre_minus_post : linmag mean in pre minus linmag mean in post.
+    causal : the gravity filter is one-pass (no look-ahead). The cut at emotion_ts is made by window_features.
     """
     out = {}
-    lin = _linear_magnitude(_xyz(acc))
+    lin = _linear_magnitude(_xyz(acc), causal=causal)
     if lin is not None:
         out.update(_segment_stats("motion_linmag", lin.index, lin.to_numpy(dtype=float), emotion_ts,
                                   _LINMAG_STATS))
@@ -334,15 +366,33 @@ def _peak_ratio(y: np.ndarray, fs: float) -> float:
     return float(pxx[near].sum()) / total
 
 
-def _beat_features(grid: pd.DatetimeIndex, g: np.ndarray, runs: list, fs: float, emotion_ts) -> dict:
-    """Band-pass, peaks and IBIs per contiguous run. IBIs never cross a gap."""
-    b, a = signal.butter(3, PPG_BAND_HZ, btype="bandpass", fs=fs)
+def _beats(ppg, fs: float, causal: bool = False) -> tuple[pd.DatetimeIndex, np.ndarray, np.ndarray, np.ndarray] | None:
+    """Beats of a PPG signal: (closing-beat times, IBIs in ms, valid flags, filtered signal), or None when
+    there is too little signal (fewer than 2 samples, or no run of PPG_MIN_RUN_S). The signal is resampled to
+    a uniform grid of 1/fs; each contiguous run of at least PPG_MIN_RUN_S is band-passed and its peaks are the
+    beats. IBIs never cross a gap. causal: a one-pass filter (see _causal_filter), and no beats in the first
+    PPG_CAUSAL_WARMUP_S of a run, where the filter is still starting up."""
+    s = _ppg_signal(ppg)
+    if s is None or len(s) < 2:
+        return None
+    grid, g = _resample(s.index, s.to_numpy(dtype=float)[:, None], 1.0 / fs)
+    g = g[:, 0]
+    runs = [(a, b) for a, b in _runs(np.isfinite(g)) if b - a >= PPG_MIN_RUN_S * fs]
+    if not runs:
+        return None
+    if causal:
+        sos = signal.butter(3, PPG_BAND_HZ, btype="bandpass", fs=fs, output="sos")
+    else:
+        b, a = signal.butter(3, PPG_BAND_HZ, btype="bandpass", fs=fs)
     distance = max(1, round(PPG_PEAK_DISTANCE_S * fs))
+    warmup = round(PPG_CAUSAL_WARMUP_S * fs)
     tips, ibis, valids, filtered = [], [], [], []
     for start, stop in runs:
-        y = signal.filtfilt(b, a, g[start:stop])
+        y = _causal_filter(sos, g[start:stop]) if causal else signal.filtfilt(b, a, g[start:stop])
         peaks, _ = signal.find_peaks(y, distance=distance,
                                      prominence=PPG_PROMINENCE_STD * float(np.std(y)))
+        if causal:
+            peaks = peaks[peaks >= warmup]
         beats = grid[start:stop][peaks].to_numpy(dtype="datetime64[ns]")
         ibi = np.diff(beats.astype(np.int64)) / 1e6  # ms
         plausible = (ibi >= PPG_IBI_MS[0]) & (ibi <= PPG_IBI_MS[1])
@@ -352,29 +402,36 @@ def _beat_features(grid: pd.DatetimeIndex, g: np.ndarray, runs: list, fs: float,
         ibis.append(ibi)
         valids.append(plausible & steady)
         filtered.append(y)
-    tip = pd.DatetimeIndex(np.concatenate(tips))
-    ibi = np.concatenate(ibis)
-    valid = np.concatenate(valids)
+    return (pd.DatetimeIndex(np.concatenate(tips)), np.concatenate(ibis), np.concatenate(valids),
+            np.concatenate(filtered))
+
+
+def _ibi_features(good: np.ndarray, n_all: int, timed: bool) -> dict:
+    """Heart rate and beat variability of the valid IBIs (ms) of one segment, in time order. n_all is the
+    number of all IBIs of the segment, valid or not. timed: the segment is defined (an emotion time is known)."""
+    d = np.diff(good)
+    hr = 60000.0 / good
+    return {"hr_mean": _mean(hr), "hr_std": _std(hr), "sdnn": _std(good, ddof=1),
+            "rmssd": float(np.sqrt(np.mean(d * d))) if d.size else np.nan,
+            "pnn50": float(np.mean(np.abs(d) > 50.0)) if d.size else np.nan,
+            "valid_ibi_frac": float(good.size / n_all) if n_all else np.nan,
+            "n_beats": float(good.size) if timed else np.nan}
+
+
+def _beat_features(beats, fs: float, emotion_ts) -> dict:
+    """The features of the beats from _beats, per segment (all, pre, post), by the closing beat."""
+    tip, ibi, valid, filtered = beats
     masks = _masks(tip, emotion_ts)
     out = {}
     for seg in ("all", "pre", "post"):
         m = masks[seg]
-        timed = seg == "all" or _timed(emotion_ts)
-        good = ibi[m & valid]
-        d = np.diff(good)
-        hr = 60000.0 / good
-        out[f"ppg_hr_mean_{seg}"] = _mean(hr)
-        out[f"ppg_hr_std_{seg}"] = _std(hr)
-        out[f"ppg_sdnn_{seg}"] = _std(good, ddof=1)
-        out[f"ppg_rmssd_{seg}"] = float(np.sqrt(np.mean(d * d))) if d.size else np.nan
-        out[f"ppg_pnn50_{seg}"] = float(np.mean(np.abs(d) > 50.0)) if d.size else np.nan
-        out[f"ppg_valid_ibi_frac_{seg}"] = float(good.size / m.sum()) if m.any() else np.nan
-        out[f"ppg_n_beats_{seg}"] = float(good.size) if timed else np.nan
-    out["ppg_spectral_peak_ratio_all"] = _peak_ratio(np.concatenate(filtered), fs)
+        feats = _ibi_features(ibi[m & valid], int(m.sum()), timed=seg == "all" or _timed(emotion_ts))
+        out.update({f"ppg_{name}_{seg}": value for name, value in feats.items()})
+    out["ppg_spectral_peak_ratio_all"] = _peak_ratio(filtered, fs)
     return out
 
 
-def ppg_features(ppg, fs: float = PPG_FS, *, emotion_ts) -> dict:
+def ppg_features(ppg, fs: float = PPG_FS, *, emotion_ts, causal: bool = False) -> dict:
     """Beat features from HRM_RAW.
 
     The signal is resampled to a uniform grid of 1/fs (linear interpolation; grid points within a gap
@@ -382,17 +439,10 @@ def ppg_features(ppg, fs: float = PPG_FS, *, emotion_ts) -> dict:
     order 3, zero phase) and its peaks give the inter-beat intervals (IBI). IBIs are kept when they lie
     in 300-1500 ms and differ from the previous one by less than 30%. hr = 60000 / IBI.
     valid_ibi_frac = kept IBIs over all IBIs of the segment (by the closing beat). n_beats = kept IBIs.
-    Too little signal gives NaN.
+    Too little signal gives NaN. causal: see _beats.
     """
-    s = _ppg_signal(ppg)
-    out = {}
-    if s is not None and len(s) >= 2:
-        grid, g = _resample(s.index, s.to_numpy(dtype=float)[:, None], 1.0 / fs)
-        g = g[:, 0]
-        runs = [(a, b) for a, b in _runs(np.isfinite(g)) if b - a >= PPG_MIN_RUN_S * fs]
-        if runs:
-            out.update(_beat_features(grid, g, runs, fs, emotion_ts))
-    return _nan_fill(out, _PPG_KEYS)
+    beats = _beats(ppg, fs, causal=causal)
+    return _nan_fill({} if beats is None else _beat_features(beats, fs, emotion_ts), _PPG_KEYS)
 
 
 # ---------------------------------------------------------------------------
@@ -552,16 +602,28 @@ _SENSOR_SPEC = {
     "LIGHT": (("light_level",), None),
     "PEDOMETER": (PED_COLUMNS, None),
 }
-# (block, sensors it reads, function of (sensor dict, emotion_ts))
+# (block, sensors it reads, function of (sensor dict, emotion_ts, causal))
 _BLOCKS = (
-    ("motion", ("ACC", "GRAV", "GYR"), lambda s, t: motion_features(s["ACC"], s["GRAV"], s["GYR"], t)),
-    ("hrm", ("HRM",), lambda s, t: hrm_features(s["HRM"], t)),
-    ("ppg", ("HRM_RAW",), lambda s, t: ppg_features(s["HRM_RAW"], PPG_FS, emotion_ts=t)),
-    ("pressure", ("PRESSURE",), lambda s, t: pressure_features(s["PRESSURE"], t)),
-    ("light", ("LIGHT",), lambda s, t: light_features(s["LIGHT"], t)),
-    ("pedometer", ("PEDOMETER",), lambda s, t: pedometer_features(s["PEDOMETER"], t)),
+    ("motion", ("ACC", "GRAV", "GYR"), lambda s, t, c: motion_features(s["ACC"], s["GRAV"], s["GYR"], t, causal=c)),
+    ("hrm", ("HRM",), lambda s, t, c: hrm_features(s["HRM"], t)),
+    ("ppg", ("HRM_RAW",), lambda s, t, c: ppg_features(s["HRM_RAW"], PPG_FS, emotion_ts=t, causal=c)),
+    ("pressure", ("PRESSURE",), lambda s, t, c: pressure_features(s["PRESSURE"], t)),
+    ("light", ("LIGHT",), lambda s, t, c: light_features(s["LIGHT"], t)),
+    ("pedometer", ("PEDOMETER",), lambda s, t, c: pedometer_features(s["PEDOMETER"], t)),
 )
 _ABSENT = {sensor: None for sensor in _SENSOR_SPEC}
+
+
+def _cut_window(raw: dict, t: pd.Timestamp) -> dict:
+    """A new dict: every DataFrame of raw cut before t (see _before). An index that cannot be compared with
+    t gives 'unreadable' instead, which the state checks flag as corrupt."""
+    out = {}
+    for key, value in raw.items():
+        try:
+            out[key] = _before(value, t)
+        except TypeError:
+            out[key] = "unreadable"
+    return out
 
 
 def _state(obj, columns, n_columns) -> str:
@@ -578,7 +640,7 @@ def _state(obj, columns, n_columns) -> str:
     return "ok"
 
 
-def window_features(pkl_dict, emotion_ts) -> dict:
+def window_features(pkl_dict, emotion_ts, *, causal: bool = False) -> dict:
     """All features of one window: the sensor blocks, coverage, and the error flags.
 
     Flags: err_<sensor> = 1 when the sensor is corrupt (wrong type, index or columns) or its block
@@ -586,10 +648,15 @@ def window_features(pkl_dict, emotion_ts) -> dict:
     sensor is not an error: its features are NaN and missing_* (and light_missing, ped_missing) say
     so. A corrupt sensor gives NaN for its whole block. Never raises. The keys are the same for every
     complete window with the same column names (the hrm_* and pressure_* names follow their columns).
+
+    causal: only the samples before emotion_ts are used. Every DataFrame is cut at emotion_ts before the
+    checks and the features, so the flags describe the cut data; the caller's dict is not changed.
     """
     t = _timestamp(emotion_ts)
     is_dict = isinstance(pkl_dict, dict)
     raw = pkl_dict if is_dict else {}
+    if causal and t is not None:
+        raw = _cut_window(raw, t)
     state = {s: _state(raw.get(s), *_SENSOR_SPEC[s]) if is_dict else "corrupt" for s in _SENSOR_SPEC}
     err = {s: int(state[s] == "corrupt") for s in _SENSOR_SPEC}
     use = {s: raw.get(s) if state[s] == "ok" else None for s in _SENSOR_SPEC}
@@ -598,12 +665,12 @@ def window_features(pkl_dict, emotion_ts) -> dict:
         feats = None
         if not any(state[s] == "corrupt" for s in sensors):
             try:
-                feats = fn(use, t)
+                feats = fn(use, t, causal)
             except Exception:  # the block's sensors are flagged instead of raising
                 for s in sensors:
                     err[s] = 1
         if feats is None:  # the same keys, all NaN
-            feats = {k: np.nan for k in fn(_ABSENT, t)}
+            feats = {k: np.nan for k in fn(_ABSENT, t, causal)}
         out.update(feats)
         present = any(use[s] is not None for s in sensors)
         all_nan = not feats or all(np.isnan(v) for v in feats.values())
@@ -616,3 +683,108 @@ def window_features(pkl_dict, emotion_ts) -> dict:
     out.update({f"err_{s}": float(err[s]) for s in _SENSOR_SPEC})
     out.update({f"err_{block}": float(block_err[block]) for block, _, _ in _BLOCKS})
     return out
+
+
+# ---------------------------------------------------------------------------
+# App-lite: what the Thelpy watch app sends, always causal. Beats (IBIs), and from the accelerometer one
+# variance per clock second of |a| (raw, gravity included, as the watch's MotionReducer computes it)
+# ---------------------------------------------------------------------------
+_LITE_SEGMENTS = {"pre": (-PRE_S, 0.0), "early": (EARLY_LO_S, EARLY_HI_S), "last60": (-60.0, 0.0)}  # (lo, hi) s
+_LITE_MOTION_KEYS = ("lite_mv_mean_pre", "lite_mv_p90_pre", "lite_mv_logmean_pre", "lite_mv_active_frac_pre",
+                     "lite_mv_cov_pre", "lite_mv_mean_early", "lite_mv_active_frac_early",
+                     "lite_mv_mean_last60", "lite_mv_active_frac_last60")
+_LITE_BEAT_KEYS = ("lite_hr_mean_pre", "lite_hr_std_pre", "lite_sdnn_pre", "lite_rmssd_pre", "lite_pnn50_pre",
+                   "lite_valid_ibi_frac_pre", "lite_n_beats_pre", "lite_hr_slope_pre", "lite_hr_mean_early",
+                   "lite_hr_mean_last60", "lite_rmssd_last60")
+APP_LITE_KEYS = (*_LITE_MOTION_KEYS, *_LITE_BEAT_KEYS, "lite_check_acc_mag_median_pre", "lite_err")
+APP_LITE_FEATURES = (*_LITE_MOTION_KEYS, *_LITE_BEAT_KEYS)  # the model inputs: no check and no error flag
+APP_LITE_HR = ("lite_hr_mean_pre", "lite_rmssd_pre")  # the heart-rate inputs of the step that removes motion
+APP_LITE_MOTION = tuple(k for k in _LITE_MOTION_KEYS if k != "lite_mv_cov_pre")  # its motion inputs
+
+
+def _between(rel: np.ndarray, lo: float, hi: float) -> np.ndarray:
+    """True where lo <= rel < hi, rel being seconds from the emotion."""
+    return (rel >= lo) & (rel < hi)
+
+
+def _lite_motion(acc, t: pd.Timestamp) -> dict:
+    """The motion block, from the ACC samples before t. They are resampled to LITE_ACC_HZ (gaps over 0.5 s
+    stay out), and each clock second gets the population variance (ddof 0) of the magnitudes
+    sqrt(x2 + y2 + z2) of its grid points: raw, gravity included, and 0 for one point. A missing or
+    unreadable ACC leaves the block NaN. An ACC with no sample before t gives lite_mv_cov_pre = 0."""
+    if _state(acc, ("x", "y", "z"), None) != "ok":
+        return {}
+    xyz = _xyz(_before(acc, t))
+    if xyz is None:
+        grid_index, grid = pd.DatetimeIndex([]), np.zeros((0, 3))
+    else:
+        grid_index, grid = _resample(xyz[0], xyz[1], 1.0 / LITE_ACC_HZ)
+    keep = np.all(np.isfinite(grid), axis=1)
+    grid_index, grid = grid_index[keep], grid[keep]
+    mag = np.sqrt(grid[:, 0] * grid[:, 0] + grid[:, 1] * grid[:, 1] + grid[:, 2] * grid[:, 2])
+    per_second = pd.Series(mag, index=grid_index).groupby(grid_index.floor("s")).var(ddof=0)
+    v = per_second.to_numpy(dtype=float)
+    stamps = _seconds(pd.DatetimeIndex(per_second.index), t)
+    out = {}
+    for name, (lo, hi) in _LITE_SEGMENTS.items():
+        vs = v[_between(stamps, lo, hi)]
+        out[f"lite_mv_mean_{name}"] = _mean(vs)
+        out[f"lite_mv_active_frac_{name}"] = float(np.mean(vs > LITE_ACTIVE_VAR)) if vs.size else np.nan
+    pre = v[_between(stamps, *_LITE_SEGMENTS["pre"])]
+    out["lite_mv_p90_pre"] = _pct(pre, 90)
+    out["lite_mv_logmean_pre"] = float(np.mean(np.log10(pre + 1e-4))) if pre.size else np.nan
+    out["lite_mv_cov_pre"] = pre.size / PRE_S
+    in_pre = _between(_seconds(grid_index, t), *_LITE_SEGMENTS["pre"])
+    out["lite_check_acc_mag_median_pre"] = _pct(mag[in_pre], 50)
+    return out
+
+
+def _lite_beats(hrm_raw, t: pd.Timestamp) -> dict:
+    """The beat block: the beats of the PPG before t (_beats, causal). Each IBI is stamped with its closing
+    beat and sorted into its segment by that stamp. Too little signal, or no PPG, leaves the block NaN."""
+    if _state(hrm_raw, ("light_intensity",), None) != "ok":
+        return {}
+    beats = _beats(_before(hrm_raw, t), PPG_FS, causal=True)
+    if beats is None:
+        return {}
+    tip, ibi, valid, _ = beats
+    rel = _seconds(tip, t)
+    out = {}
+    for name in ("pre", "early", "last60"):
+        m = _between(rel, *_LITE_SEGMENTS[name])
+        feats = _ibi_features(ibi[m & valid], int(m.sum()), timed=True)
+        if name == "pre":
+            out.update({f"lite_{key}_pre": value for key, value in feats.items()})
+            out["lite_hr_slope_pre"] = _slope_per_min(rel[m & valid], 60000.0 / ibi[m & valid])
+        elif name == "early":
+            out["lite_hr_mean_early"] = feats["hr_mean"]
+        else:
+            out["lite_hr_mean_last60"] = feats["hr_mean"]
+            out["lite_rmssd_last60"] = feats["rmssd"]
+    return out
+
+
+def app_lite_features(pkl_dict, emotion_ts) -> dict:
+    """The features the watch app can compute before the moment, from the same window as the model.
+
+    Only the samples before emotion_ts are used (always causal). A missing sensor, or one without its
+    columns, gives NaN for its block and is not an error. An exception inside gives every feature NaN and
+    lite_err = 1. Without a usable emotion time every feature is NaN and lite_err = 0. Never raises.
+    """
+    t = _timestamp(emotion_ts)
+    if t is None:
+        return _nan_fill({"lite_err": 0.0}, APP_LITE_KEYS)
+    try:
+        raw = pkl_dict if isinstance(pkl_dict, dict) else {}
+        out = {**_lite_motion(raw.get("ACC"), t), **_lite_beats(raw.get("HRM_RAW"), t), "lite_err": 0.0}
+    except Exception:  # never raise: the whole output is NaN and flagged
+        out = {"lite_err": 1.0}
+    return _nan_fill(out, APP_LITE_KEYS)
+
+
+def step7_features(pkl_dict, emotion_ts) -> dict:
+    """The features of the step-7 table: the causal window features of the pre and early segments, then
+    app_lite_features. The causal columns keep the names of the original ones (motion_linmag_mean_pre,
+    ppg_rmssd_pre, ...), so the analysis can swap them in. Never raises."""
+    causal = window_features(pkl_dict, emotion_ts, causal=True)
+    return {**{k: v for k, v in causal.items() if PRE_ONLY.search(k)}, **app_lite_features(pkl_dict, emotion_ts)}

@@ -292,3 +292,158 @@ def test_full_window_keys_are_fixed_and_all_features_are_computed():
     assert [k for k, v in f1.items() if np.isnan(v)] == []  # every feature is computable on a full window
     fixed = set(sf.window_features({}, EMOTION))  # the same keys, except the per-column HRM and pressure
     assert fixed <= set(f1)
+
+
+# ---------------------------------------------------------------------------
+# Causal mode, app-lite (what the watch app sends) and step7
+# ---------------------------------------------------------------------------
+def _same(a: dict, b: dict) -> None:
+    """The same keys in the same order, and equal values (NaN equals NaN)."""
+    assert list(a) == list(b)
+    for k in a:
+        assert np.isclose(a[k], b[k], rtol=0, atol=0, equal_nan=True), k
+
+
+def _wild_after_the_moment(window: dict) -> dict:
+    """A copy whose samples at or after the emotion time are replaced by wild values: strong shaking, another
+    pulse rate, a heart-rate reading of 500, a pressure jump, a pedometer leap, a rotation burst."""
+    rng = np.random.default_rng(5)
+    out = {k: (v.copy() if isinstance(v, pd.DataFrame) else v) for k, v in window.items()}
+    late = out["ACC"].index >= EMOTION
+    out["ACC"].loc[late, ["x", "y", "z"]] = rng.normal(0, 8, (late.sum(), 3))
+    late = out["HRM_RAW"].index >= EMOTION
+    out["HRM_RAW"].loc[late, "light_intensity"] = 3 * np.sin(2 * np.pi * 2.4 * np.arange(late.sum()) * 0.04)
+    late = out["HRM"].index >= EMOTION
+    out["HRM"].loc[late, :] = 500.0
+    late = out["PRESSURE"].index >= EMOTION
+    out["PRESSURE"].loc[late, :] = out["PRESSURE"].loc[late, :] + 50
+    late = out["PEDOMETER"].index >= EMOTION
+    out["PEDOMETER"].loc[late, "steps"] = out["PEDOMETER"].loc[late, "steps"] + 1000
+    late = out["GYR"].index >= EMOTION
+    out["GYR"].loc[late, :] = out["GYR"].loc[late, :] * 10
+    late = out["LIGHT"].index >= EMOTION
+    out["LIGHT"].loc[late, "light_level"] = 1000.0
+    return out
+
+
+def _watch_acc(mags_by_second: list, only_first_sample=()) -> pd.DataFrame:
+    """ACC as the watch's 25 Hz stream: second k (from START) holds 25 samples at k + j * 0.04 whose
+    magnitude is mags_by_second[k][j], along (0.6, 0.8, 0). Seconds in only_first_sample keep one sample."""
+    rows = []
+    for k, mags in enumerate(mags_by_second):
+        for j, m in enumerate(mags):
+            if j and k in only_first_sample:
+                continue
+            rows.append((START + pd.Timedelta(seconds=k + j * 0.04), 0.6 * m, 0.8 * m, 0.0))
+    return pd.DataFrame(rows, columns=["t", "x", "y", "z"]).set_index("t")
+
+
+def test_the_default_mode_is_the_non_causal_one():
+    w = synthetic_window(hz=1.2)
+    _same(sf.window_features(w, EMOTION), sf.window_features(w, EMOTION, causal=False))
+    _same(sf.ppg_features(w["HRM_RAW"], emotion_ts=EMOTION),
+          sf.ppg_features(w["HRM_RAW"], emotion_ts=EMOTION, causal=False))
+    args = (w["ACC"], w["GRAV"], w["GYR"], EMOTION)
+    _same(sf.motion_features(*args), sf.motion_features(*args, causal=False))
+
+
+def test_causal_features_ignore_everything_at_or_after_the_moment():
+    w = synthetic_window(hz=1.2)
+    wild = _wild_after_the_moment(w)
+    _same(sf.step7_features(w, EMOTION), sf.step7_features(wild, EMOTION))
+    _same(sf.window_features(w, EMOTION, causal=True), sf.window_features(wild, EMOTION, causal=True))
+
+
+def test_the_default_mode_does_use_the_samples_after_the_moment():
+    w = synthetic_window(hz=1.2)
+    wild = _wild_after_the_moment(w)
+    before = sf.motion_features(w["ACC"], w["GRAV"], w["GYR"], EMOTION)["motion_linmag_mean_pre"]
+    after = sf.motion_features(wild["ACC"], wild["GRAV"], wild["GYR"], EMOTION)["motion_linmag_mean_pre"]
+    assert before != after  # the zero-phase gravity filter looks ahead: the leak the causal mode removes
+
+
+def test_causal_mode_leaves_the_callers_window_as_it_was():
+    w = synthetic_window()
+    lengths = {k: len(v) for k, v in w.items() if isinstance(v, pd.DataFrame)}
+    sf.window_features(w, EMOTION, causal=True)
+    assert {k: len(w[k]) for k in lengths} == lengths
+
+
+def test_a_time_zone_mismatch_flags_the_sensors_instead_of_raising():
+    aware = EMOTION.tz_localize("UTC")
+    f = sf.window_features(synthetic_window(), aware, causal=True)
+    assert f["err_ACC"] == 1.0 and f["err_HRM_RAW"] == 1.0
+    lite = sf.app_lite_features(synthetic_window(), aware)
+    assert lite["lite_err"] == 1.0 and np.isnan(lite["lite_hr_mean_pre"])
+
+
+def test_pre_only_pattern_matches_the_pre_and_early_names():
+    assert all(sf.PRE_ONLY.search(k) for k in
+               ("motion_linmag_mean_pre", "gapmax_ACC_pre_s", "motion_active_frac_early"))
+    assert not any(sf.PRE_ONLY.search(k) for k in ("motion_pre_minus_post", "ppg_hr_mean_post", "cov_ACC"))
+
+
+def test_app_lite_motion_is_the_watch_reducer_on_25_hz_samples():
+    mags = [9.8 + (0.02 if k % 2 == 0 else 0.5) * np.sin(0.7 * np.arange(25) + k) for k in range(150)]
+    lite = sf.app_lite_features({"ACC": _watch_acc(mags)}, EMOTION)
+    variances = np.array([np.var(m) for m in mags])  # population variance of each clock second
+    assert abs(lite["lite_mv_mean_pre"] - variances.mean()) < 1e-9
+    assert abs(lite["lite_mv_p90_pre"] - np.percentile(variances, 90)) < 1e-9
+    assert lite["lite_mv_active_frac_pre"] == 0.5  # the 75 seconds with a std above 0.1 m/s^2
+    assert lite["lite_mv_cov_pre"] == 1.0  # 150 of 150 seconds
+
+
+def test_a_second_with_one_sample_has_variance_zero():
+    mags = [9.8 + 0.5 * np.sin(0.7 * np.arange(25) + k) for k in range(150)]
+    lite = sf.app_lite_features({"ACC": _watch_acc(mags, only_first_sample=(149,))}, EMOTION)
+    variances = np.array([np.var(m) for m in mags])
+    variances[149] = 0.0  # the last second before the moment has one sample
+    assert abs(lite["lite_mv_mean_pre"] - variances.mean()) < 1e-9
+    assert lite["lite_mv_cov_pre"] == 1.0
+
+
+def test_app_lite_heart_rate_and_activity_on_the_sine_window():
+    lite = sf.app_lite_features(synthetic_window(hz=1.2), EMOTION)
+    assert abs(lite["lite_hr_mean_pre"] - 72) < 2
+    assert lite["lite_err"] == 0.0
+    still = sf.app_lite_features(synthetic_window(), EMOTION)["lite_mv_active_frac_pre"]
+    shaking = _shaking(synthetic_window(), lambda t: np.full(len(t), 2.0))
+    assert still < sf.app_lite_features(shaking, EMOTION)["lite_mv_active_frac_pre"]
+
+
+def test_app_lite_beats_are_the_causal_ppg_features():
+    w = synthetic_window(hz=1.2)
+    lite = sf.app_lite_features(w, EMOTION)
+    causal = sf.window_features(w, EMOTION, causal=True)
+    pairs = [("lite_hr_mean_pre", "ppg_hr_mean_pre"), ("lite_hr_std_pre", "ppg_hr_std_pre"),
+             ("lite_sdnn_pre", "ppg_sdnn_pre"), ("lite_rmssd_pre", "ppg_rmssd_pre"),
+             ("lite_pnn50_pre", "ppg_pnn50_pre"), ("lite_valid_ibi_frac_pre", "ppg_valid_ibi_frac_pre"),
+             ("lite_n_beats_pre", "ppg_n_beats_pre")]
+    for lite_key, ppg_key in pairs:
+        assert np.isclose(lite[lite_key], causal[ppg_key], rtol=0, atol=0, equal_nan=True), lite_key
+
+
+def test_app_lite_and_step7_never_raise_and_keep_their_keys():
+    wrong = synthetic_window()
+    wrong["ACC"] = wrong["ACC"].rename(columns={"x": "a"})  # wrong columns: NaN block, not an error
+    for pkl, ts in [(None, None), ({}, EMOTION), ({"ACC": None}, EMOTION),
+                    ({"ACC": 5, "HRM_RAW": "x"}, "not a time"), (wrong, EMOTION)]:
+        lite = sf.app_lite_features(pkl, ts)
+        assert tuple(lite) == sf.APP_LITE_KEYS
+        assert lite["lite_err"] == 0.0
+        assert not any(k.endswith(("_all", "_post")) for k in sf.step7_features(pkl, ts))
+
+
+def test_an_exception_inside_app_lite_gives_all_nan_and_the_error_flag():
+    acc = pd.DataFrame({"x": ["a"] * 50, "y": ["b"] * 50, "z": ["c"] * 50}, index=_grid(50, 0.02))
+    lite = sf.app_lite_features({"ACC": acc}, EMOTION)
+    assert lite["lite_err"] == 1.0
+    assert all(np.isnan(lite[k]) for k in sf.APP_LITE_KEYS if k != "lite_err")
+
+
+def test_step7_keys_are_the_pre_keys_of_a_full_window_plus_the_app_lite_keys():
+    full = sf.step7_features(synthetic_window(), EMOTION)
+    assert not any(np.isnan(v) for v in full.values())  # every feature is computable on a full window
+    fixed = [k for k in full if not k.startswith(("hrm_", "pressure_"))]  # the per-column names
+    assert set(sf.step7_features(None, None)) == set(fixed)
+    assert set(sf.APP_LITE_KEYS) <= set(fixed)
