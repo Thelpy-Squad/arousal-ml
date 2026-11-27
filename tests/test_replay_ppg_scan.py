@@ -185,7 +185,7 @@ def test_small_counts_are_suppressed_and_the_table_renders(tmp_path):
     _add_ppg_channels(root / PERSON)
     report, markdown = _run(root, tmp_path)
     section = report["Q1"]["ppg_channels"]
-    assert section["available"] is True and section["selected"] == "ppgr:v1"
+    assert section["available"] is True and section["selected"] == "ppg"
     assert set(section["channels"]) == set(ppg_scan.PPG_CHANNELS)
     # 40 raw minutes give 7 whole 5-minute steps with raw PPG: counts of 1 to 9 are suppressed, zero is shown
     for row in section["channels"].values():
@@ -193,7 +193,7 @@ def test_small_counts_are_suppressed_and_the_table_renders(tmp_path):
         assert row["with_reference"] == "suppressed" and row["median_abs_hr_diff_bpm"] == "suppressed"
     assert section["channels"][f"v{PULSE_CHANNEL}"]["hr_match"] == "suppressed"  # 7 matches, below k
     assert "PPG channel scan (hr_raw)" in markdown
-    assert "Configured channel: ppgr:v1" in markdown
+    assert "Configured channel: ppg." in markdown
     assert "| channel | steps | with reference | hr match (<= 5 bpm) | median abs. HR diff (bpm) |" in markdown
 
 

@@ -146,7 +146,7 @@ is stored once, but a reader should not rely on it).
 | `lux` | Android `TYPE_LIGHT` (on-change; ignores the requested 1 Hz) | lux | | | lux | up to ~7 Hz when light changes |
 | `stp` | Android `TYPE_STEP_COUNTER` | steps | | | cumulative steps since watch boot (resets at reboot) | on change |
 | `hra` | Android `TYPE_HEART_RATE` ("Samsung HR Batch") | bpm | accuracy | | bpm; accuracy = Android `SENSOR_STATUS_*` (−1/0 = no contact or unreliable) | 1 Hz |
-| `ppgr` | Samsung vendor sensor `com.samsung.sensor.hr_raw` (type 69682) | v0…v15 | | | 16 raw integers per sample (the sensor sends ints in float bits; written as ints). Meaning undocumented: off-wrist, `v1` and `v5` held ADC-like counts (~2.09–2.12 million), `v0` was 1–2, the rest 0. Map channels on-wrist before use | 25 Hz |
+| `ppgr` | Samsung vendor sensor `com.samsung.sensor.hr_raw` (type 69682) | v0…v15 | | | 16 raw integers per sample (the sensor sends ints in float bits; written as ints). Meaning undocumented: off-wrist, `v1` and `v5` held ADC-like counts (~2.09–2.12 million), `v0` was 1–2, the rest 0. On-wrist, `v5` carries the pulse (2026-11-26); `v1` does not | 25 Hz |
 | `acc_s` | Samsung SDK `ACCELEROMETER_CONTINUOUS` (the app's existing tracker) | x | y | z | m/s² (raw counts × 9.81 / 4095.94) | ~25 Hz (needs SDK developer mode) |
 | `hr` | Samsung SDK `HEART_RATE_CONTINUOUS` | bpm | hr_status | | bpm; status as given by the SDK | ~1 Hz (needs developer mode) |
 | `ibi` | same tracker, one row per interval | ibi_ms | ibi_status | | ms; status 0 = OK | per beat (needs developer mode) |

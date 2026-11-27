@@ -139,8 +139,9 @@ class RawCfg:
     """How the watch's raw streams map onto the training sensors (raw_features.py). PENDING marks an open decision."""
 
     gyro_scale: float = 57.2958  # decided: the training gyroscope is deg/s and Android gives rad/s (spec appendix A.1)
-    ppg_source: str = "ppgr:v1"  # PENDING channel, configurable: the vendor hr_raw pulse channel (spec A.1); v1 is the
-    # first ADC-like channel seen off-wrist. "ppg" (SDK green -> light_intensity) or "ppgr:v<k>" (channel k)
+    ppg_source: str = "ppg"  # decided 2026-11-26 from the on-wrist check: SDK green -> light_intensity (25 Hz)
+    # "ppgr:v5" is an equivalent fallback when developer mode is off: the SDK stream needs Health Sensor developer mode,
+    # the vendor stream does not. "ppgr:v<k>" picks any other vendor hr_raw channel k
     hrm_source: str = "hra"  # "hra" (Android bpm, accuracy <= 0 -> 0) or "hr" (SDK bpm, bpm <= 0 -> 0)
     hrm_columns: list[str] = field(default_factory=lambda: ["v1", "v2", "v3", "v4"])
     hrm_column: str = "v1"  # the column that holds bpm; the other three stay NaN

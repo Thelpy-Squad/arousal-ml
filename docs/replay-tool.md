@@ -190,8 +190,8 @@ threshold is the same. The test model is L2 so that no weight is zero and every 
 
 **Unit notes** (`model_spec.unit_notes`, listed under Pending inputs of the report): from the model's `input_units` and
 the raw settings. A model with gyroscope features in deg/s and `raw.gyro_scale` not 57.2958, a model with `pressure_v1`
-in hPa and `raw.pressure_column` not `v1`, any model with `ppg_` features (the pulse channel is unverified), and any
-model with `hrm_` features (no Watch 8 equivalent) each get one line.
+in hPa and `raw.pressure_column` not `v1`, any model with `ppg_` features and a `raw.ppg_source` other than the decided
+`ppg` or `ppgr:v5`, and any model with `hrm_` features (no Watch 8 equivalent) each get one line.
 
 ```json
 {"format": "thelpy-arousal-logreg", "format_version": 1, "model": "app_full", "input_features": ["motion_linmag_mean_pre", "cov_ACC_pre"],
@@ -283,12 +283,14 @@ without raw files gives NaN for every app-full feature (imputed by the model, as
 - **Gyroscope units.** The training GYR is in deg/s (per-window median |gyr| p50 5.5, p75 26) and Android gives rad/s:
   `gyro_scale = 57.2958` (default).
 - **Pressure column.** Training `v1` is hPa (p50 1000.2; `APP_FIELD_PRESSURE_COL = "v1"`): `pressure_column = "v1"`.
+- **PPG channel.** Decided 2026-11-26 from an on-wrist check (20 minutes against the watch's own heart rate, one-minute
+  segments): the SDK green stream `ppg` (`PPG_CONTINUOUS`, 25 Hz) matched in 9 of 11 segments (median |diff| 2.0 bpm),
+  the vendor channel `ppgr:v5` in 9 of 12 (median 2.2 bpm), and `ppgr:v1` in 4 of 12 (median 20 bpm: not the pulse).
+  Default `ppg_source = "ppg"`. `ppgr:v5` is the equivalent fallback when developer mode is off (the SDK stream needs
+  Health Sensor developer mode, the vendor stream does not). Only beat timing is used, so the amplitude scale does not
+  matter.
 
 **PENDING (not decided; defaults are the best guess):**
-- **PPG channel.** The spec's source is the vendor `hr_raw` stream (`ppgr`, 16 channels, 25 Hz, no developer mode
-  needed). Which channel carries the pulse is unknown until an on-wrist recording. Default `ppg_source = "ppgr:v1"`
-  (the first ADC-like channel seen off-wrist); `"ppgr:v<k>"` picks another one and `"ppg"` the SDK green stream. Only
-  beat timing is used, so the amplitude scale does not matter.
 - **HRM.** The field has one bpm stream at 1 Hz; the training HRM has four masked columns at 12.5 Hz. The `hrm_*`
   features therefore have no real equivalent. `app_field` leaves them out (`APP_FIELD_EXCLUDE`: `hrm_`, `cov_HRM_pre`,
   `gapmax_HRM_pre_s`), and a model that uses them is scored on the bpm in `hrm_column` only.
@@ -329,7 +331,7 @@ only the features in each file differ.
 | `model.pdev_mode` | `survey_moments` | person baseline of the `_pdev` features: `survey_moments` or `steps` (see Model JSON) |
 | `model.pdev_refresh_min` | 60.0 | `steps` mode: how often the person median is refreshed |
 | `raw.gyro_scale` | 57.2958 | multiplies the gyroscope: Android rad/s to the training deg/s |
-| `raw.ppg_source` | `ppgr:v1` | `ppgr:v<k>` (vendor hr_raw channel k; PENDING which one) or `ppg` (SDK green) |
+| `raw.ppg_source` | `ppg` | `ppg` (SDK green, decided 2026-11-26), `ppgr:v5` (the fallback when developer mode is off) or `ppgr:v<k>` (any other vendor hr_raw channel k) |
 | `raw.hrm_source` | `hra` | `hra` (Android bpm, accuracy <= 0 is 0) or `hr` (SDK bpm, bpm <= 0 is 0) |
 | `raw.hrm_columns`, `raw.hrm_column` | v1..v4, v1 | the four HRM columns of the training table and the one that holds bpm |
 | `raw.pressure_columns`, `raw.pressure_column` | v1..v4, v1 | the same for hPa (training `v1` is hPa) |
@@ -393,7 +395,7 @@ detector (`sensor_features.ppg_features`, causal), and its heart rate is set nex
 rates lie within 5 bpm (`hr match`, a part of the steps with both) and the median absolute difference (k-suppressed).
 The pulse channel is the one that matches the watch on most steps, with the smallest median difference. A beat count
 alone does not identify it: the detector also finds beats on noise and on a constant channel. The report names the
-configured `raw.ppg_source`; it is set there once the first on-wrist recording shows which channel carries the pulse.
+configured `raw.ppg_source`, which defaults to `ppg` (decided 2026-11-26 from the on-wrist check; see Decided above).
 
 **Q1 live check** (zip exports with moments). The plain `rule` alerts are replayed, and the app's cooldown is applied
 first, as `DetectionOrchestrator.handle` does (`replay/filters.py`, `app_cooldown_keep`). An episode starts at its alert
@@ -452,7 +454,6 @@ watch send interval (5 min) count, later ones do not. The real handling time can
   missing" line appears only while that file is absent. The probe's open items (developer mode, on-wrist PPG) remain.
 - **Model features.** `docs/model-feature-spec.md` (draft) is the reference for the app-lite and app-full features.
   The app-full features now come from the raw adapter; the open decisions are listed under the raw adapter.
-- **Raw mapping (PENDING).** The PPG pulse channel. The report lists it (unit notes) for every model with `ppg_` features.
 - **Model parity on the device (Q1).** Needs the app's logged probability per window in the export.
 - **Model file key names.** Settled: the keys `safe_ml.app_model_spec` writes (Model JSON); the parity test reads files
   that function wrote.

@@ -178,9 +178,9 @@ def unit_notes(spec: ModelSpec, raw: RawCfg) -> list[str]:
     if any(f.startswith("pressure_v1_") and "hPa" in (_unit(spec, f) or "") for f in bases):
         if raw.pressure_column != "v1":
             notes.append(f"model {spec.name}: pressure_v1 is hPa but raw.pressure_column is {raw.pressure_column}")
-    if any(f.startswith("ppg_") for f in bases):
-        notes.append(f"model {spec.name}: PPG features read raw.ppg_source = {raw.ppg_source}; the hr_raw pulse channel "
-                     "is unverified until an on-wrist recording (PENDING)")
+    if any(f.startswith("ppg_") for f in bases) and raw.ppg_source not in ("ppg", "ppgr:v5"):
+        notes.append(f"model {spec.name}: PPG features read raw.ppg_source = {raw.ppg_source}; the decided pulse "
+                     "source is ppg (SDK green), with ppgr:v5 as the fallback")
     if any(f.startswith("hrm_") for f in bases):
         notes.append(f"model {spec.name}: hrm_ features have no Watch 8 equivalent (12.5 Hz, 4 columns); scored on the "
                      "1 Hz bpm in raw.hrm_column")

@@ -178,13 +178,20 @@ def test_exported_file_holds_the_layout_the_replay_reads(name, fitted):
 # 4. unit notes --------------------------------------------------------------------------------------------------
 
 
-def test_app_field_has_only_the_ppg_note_with_the_default_raw(fitted):
-    notes = unit_notes(fitted["app_field"]["model"], RawCfg())
-    assert len(notes) == 1 and "raw.ppg_source = ppgr:v1" in notes[0]
+def test_app_field_has_no_ppg_note_with_the_decided_sources(fitted):
+    assert unit_notes(fitted["app_field"]["model"], RawCfg()) == []
+    assert unit_notes(fitted["app_field"]["model"], RawCfg(ppg_source="ppgr:v5")) == []
+
+
+def test_app_field_notes_a_ppg_source_other_than_the_decided_ones(fitted):
+    notes = unit_notes(fitted["app_field"]["model"], RawCfg(ppg_source="ppgr:v1"))
+    assert len(notes) == 1 and "raw.ppg_source = ppgr:v1" in notes[0] and "ppgr:v5 as the fallback" in notes[0]
 
 
 def test_app_field_adds_the_gyroscope_note_when_the_gyro_is_not_in_degrees(fitted):
     notes = unit_notes(fitted["app_field"]["model"], RawCfg(gyro_scale=1.0))
+    assert len(notes) == 1 and "gyroscope features are in deg/s but raw.gyro_scale is 1 (" in notes[0]
+    notes = unit_notes(fitted["app_field"]["model"], RawCfg(gyro_scale=1.0, ppg_source="ppgr:v1"))
     assert len(notes) == 2
     assert "gyroscope features are in deg/s but raw.gyro_scale is 1 (" in notes[0]
     assert "raw.ppg_source" in notes[1]
@@ -197,8 +204,9 @@ def test_app_lite_has_no_unit_notes(fitted):
 
 def test_app_full_adds_the_hrm_note(fitted):
     notes = unit_notes(fitted["app_full"]["model"], RawCfg())
-    assert len(notes) == 2
-    assert "hrm_ features have no Watch 8 equivalent" in notes[1]
+    assert len(notes) == 1 and "hrm_ features have no Watch 8 equivalent" in notes[0]
+    notes = unit_notes(fitted["app_full"]["model"], RawCfg(ppg_source="ppgr:v1"))
+    assert len(notes) == 2 and "hrm_ features have no Watch 8 equivalent" in notes[1]
 
 
 def test_pressure_note_needs_a_column_other_than_v1(fitted):

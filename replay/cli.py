@@ -1,4 +1,4 @@
-"""Command line of the replay: `run`, `check` and `config`. The only module that prints.
+"""Command line of the replay: `run`, `check`, `config` and `trace`. The only module that prints.
 
 Output is fixed status lines (counts and output paths) on stdout, and `error: <message>` on stderr. Messages name
 file kinds, columns and counts, never person folders, timestamps or cell values.
@@ -10,11 +10,12 @@ import argparse
 import json
 import sys
 from collections import Counter
+from dataclasses import replace
 from pathlib import Path
 
 import pandas as pd
 
-from replay import lite_check, ppg_scan, privacy
+from replay import lite_check, ppg_scan, privacy, trace
 from replay.app_rule import compute_windows
 from replay.config import RawCfg, ReplayConfig, ReplayConfigError
 from replay.detectors import Detector
@@ -66,6 +67,8 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.command == "check":
             return _check(args.input, args.battery)
+        if args.command == "trace":
+            return _trace(args)
         return _run(args)
     except (ReplayInputError, ReplayConfigError) as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -89,6 +92,16 @@ def _parser() -> argparse.ArgumentParser:
     check.add_argument("--battery", action="store_true",
                        help="also read every raw file (slow): unknown raw stream rows and watch battery rows")
     commands.add_parser("config", help="print the default config as JSON")
+    tracer = commands.add_parser("trace", help="per-step trace of one watch recording: scores, worn steps, alerts")
+    tracer.add_argument("--raw-dir", type=Path, required=True, help="folder of loose watch minute files (*.csv.gz)")
+    tracer.add_argument("--model", type=Path, required=True, action="append", metavar="PATH",
+                        help="model JSON file (repeat for more)")
+    tracer.add_argument("--out", type=Path, required=True, help="CSV with one row per step and model")
+    tracer.add_argument("--from", dest="start", type=_local_time, metavar="TIME",
+                        help='first step, Europe/Warsaw local, e.g. "2026-11-26 18:41"')
+    tracer.add_argument("--to", dest="end", type=_local_time, metavar="TIME",
+                        help="last step, inclusive, Europe/Warsaw local")
+    tracer.add_argument("--ppg-source", default="ppg", help='raw PPG stream: "ppg" (SDK green) or "ppgr:v<k>"')
     return parser
 
 
@@ -123,6 +136,27 @@ def _check(input_dir: Path, battery: bool) -> int:
         other = sum(rec.raw.counts["raw_stream_other"] for rec in raw_recs)
         print(f"rows of unknown raw streams {privacy.count_k(other)}; watch battery rows {privacy.count_k(watch)}")
     return 0
+
+
+def _trace(args: argparse.Namespace) -> int:
+    """One watch recording's per-step trace: the CSV at --out, then each model's summary (replay/trace.py)."""
+    cfg = ReplayConfig()
+    cfg = replace(cfg, raw=replace(cfg.raw, ppg_source=args.ppg_source))
+    models = list(_load_models(args.model).values())
+    runs = trace.run_trace(args.raw_dir, models, cfg, args.start, args.end)
+    trace.trace_frame(runs).to_csv(args.out, index=False)
+    for run in runs:
+        for line in trace.summary_lines(run):
+            print(line)
+    return 0
+
+
+def _local_time(text: str) -> pd.Timestamp:
+    """An argparse type: a Europe/Warsaw time. The message names the expected form, never the text given."""
+    try:
+        return trace.local_time(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError('expected a local time such as "2026-11-26 18:41"') from None
 
 
 def _replay_person(folder: Path, variants: list[Detector], cfg: ReplayConfig) -> PersonInput:

@@ -196,7 +196,7 @@ columns, computed inside the model file.
 | ACC x/y/z, m/s², 50 Hz | Android `TYPE_ACCELEROMETER` (`acc`), m/s², 50 Hz | none (training \|a\| p50 9.90) |
 | GYR x/y/z, **°/s**, 50 Hz | Android `TYPE_GYROSCOPE` (`gyr`), **rad/s**, 50 Hz | **× 57.2958** (training per-window median \|gyr\| p50 5.5, p75 26: degrees) |
 | GRAV x/y/z, m/s², 50 Hz | Android `TYPE_GRAVITY` (`grav`), m/s², 50 Hz | none (training \|g\| 9.8067) |
-| HRM_RAW `light_intensity`, 25 Hz | vendor `hr_raw` (type 69682), 25 Hz, 16 channels | use the pulse channel (**still unmapped**: find it on-wrist). Only beat timing is used, so the amplitude scale does not matter |
+| HRM_RAW `light_intensity`, 25 Hz | SDK `PPG_CONTINUOUS` green, 25 Hz (needs Health Sensor developer mode); fallback vendor `hr_raw` (type 69682) channel v5 when developer mode is off | as is. Only beat timing is used, so the amplitude scale does not matter |
 | PRESSURE `v1`, hPa, 1 Hz | Android `TYPE_PRESSURE` (`prs`), hPa, 1 Hz | none (training v1 p50 1000.2 hPa; v4 is a duplicate, v2 altitude, v3 temperature) |
 | LIGHT `light_level`, lux, 1 Hz | Android `TYPE_LIGHT` (`lux`), on change (≤ ~7 Hz) | resample to 1 Hz: the last value in each clock second |
 | PEDOMETER `steps` (cumulative) | Android `TYPE_STEP_COUNTER` (`stp`), cumulative since boot | none; a reboot reset is a negative step and is skipped by the gain formula |
@@ -206,6 +206,9 @@ columns, computed inside the model file.
 
 `cov_<S>_pre` uses the training nominal rates (ACC/GYR/GRAV 50, HRM_RAW 25, PRESSURE 1, LIGHT 1 Hz). The Watch 8 gives
 the same rates (LIGHT after resampling), so no rescaling is needed for app_field.
+
+PPG check (2026-11-26, 20 minutes on the wrist against the watch's heart rate, one-minute segments): `ppg` matched in
+9 of 11 segments (median |diff| 2.0 bpm), `ppgr:v5` in 9 of 12 (2.2 bpm), `ppgr:v1` in 4 of 12 (20 bpm: not the pulse).
 
 ### A.2 app_field (Galaxy Watch 8 reproducible set; the recommended field model)
 

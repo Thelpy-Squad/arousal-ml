@@ -123,7 +123,7 @@ def test_the_slice_is_exactly_the_training_window():
 
 def test_raw_defaults_are_the_documented_ones():
     raw = ReplayConfig().raw
-    assert raw.gyro_scale == 57.2958 and raw.ppg_source == "ppgr:v1" and raw.hrm_source == "hra"
+    assert raw.gyro_scale == 57.2958 and raw.ppg_source == "ppg" and raw.hrm_source == "hra"
     assert raw.hrm_columns == ["v1", "v2", "v3", "v4"] and raw.hrm_column == "v1"
     assert raw.pressure_column == "v1" and raw.light_ffill_s == 300.0
     assert raw.cov_rescale is True and raw.field_rates == {"HRM": 1.0} and raw.every_steps == 1
