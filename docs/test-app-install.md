@@ -126,10 +126,35 @@ Nothing arrives? Check, in order: `./scripts/check-signing.sh` prints `MATCH` (b
 only one app with `pl.thelpy.app` on the phone; Bluetooth on and the watch paired with this phone in the Galaxy
 Wearable app; **Dane z czujników** on; **Zbieraj dane** on the watch.
 
+## 3a. Model verdicts (debug menu, section "Model")
+
+The watch app also runs the arousal model (`app_field`) every 30 s and sends each verdict to the phone (acknowledged
+like the files; the watch keeps unsent verdicts 24 h, the phone keeps them 30 days). On the phone, launcher entry
+**Thelpy · debug** → section **Model** (below "Dane z zegarka") shows today's counts, always for every filter stage:
+scored steps on the wrist, steps above the threshold, raw signals, after persistence, after persistence + mute, after
+persistence + mute + cooldown (each also per hour of scored time), the last verdict and the last 20 raw signals with
+the stages that kept them. Only verdicts **on the wrist** count: the watch must not be charging and must have a
+valid heart rate from the Samsung SDK in the last minute. Steps that were recorded but off the wrist (e.g. on the
+charger) appear as a separate "Poza nadgarstkiem" count and are left out of everything else. **Without Health Sensor
+developer mode (1.2) every step is off the wrist**, so the counts stay at zero and no model survey is posted.
+
+The switches only decide when the phone posts a model survey ("Jak się teraz czujesz?", trigger `MODEL` in the
+export); they never change what is stored or counted:
+
+| Switch | Default | Effect on the model survey |
+|---|---|---|
+| **Powiadomienia modelu** | off | on: a survey when a newly arrived verdict (at most 5 min old, on the wrist) is a signal after the filters below (the newest such one; its own notification, separate from the random surveys); quiet hours, the daily prompt limit (model surveys only) and 30 min after any survey still apply |
+| **Wyciszenie po ruchu** | on | no signal for 10 min after a step with strong motion |
+| **Trwałość 3 z 4** | on | a signal only when 3 of the last 4 steps were above the threshold |
+| **Przerwa 30 min** | on | the next signal at least 30 min after the previous one |
+
+The switches are saved on the phone and survive restarts. The watch never shows anything about the model.
+
 ## 4. Export
 
 On the phone: launcher entry **Thelpy · eksport CSV** → confirm → share sheet. It writes one zip
-`thelpy-arousal-<UTC stamp>.zip` with everything still kept on the phone (format: `test-export-format.md`). Send it
+`thelpy-arousal-<UTC stamp>.zip` with everything still kept on the phone, model verdicts included
+(`model_verdicts.csv`; format: `test-export-format.md`). Send it
 only to the algorithm team, through the agreed channel: it holds raw sensor data and survey answers.
 
 For a large zip, pull it over USB instead of the share sheet (after starting the export in the app):
@@ -149,4 +174,4 @@ regularly rather than once at day 30.
 
 - Watch: **Usuń dane z zegarka** deletes everything waiting on the watch (also the open raw minute).
 - Phone: Profil i prywatność → **Usuń wszystkie moje dane** deletes the database (surveys, battery log, raw file
-  index), the raw files and the last export from the phone. Export first.
+  index, model verdicts), the raw files and the last export from the phone. Export first.
