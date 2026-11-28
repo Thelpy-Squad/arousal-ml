@@ -107,7 +107,7 @@ finds two prompts due, only the later one is shown and stored; the earlier one h
 
 MODEL rows exist only when the tester switched on **Powiadomienia modelu** in the debug menu (section "Model",
 `test-app-install.md`). When a message of verdicts arrives, the phone looks at the verdicts it newly stored that are on
-the wrist and whose `t` is at most 5 min from the phone clock (a late backlog never prompts). Each of them that is a
+the wrist and whose `t` is within 5 min of now, by the phone's real time (not the debug clock offset; a late backlog never prompts). Each of them that is a
 signal kept by the filters switched on in that section, evaluated over the last 24 h of on-wrist verdicts (see
 `model_verdicts.csv`), is a candidate; only the newest candidate of the message can prompt, and only outside the quiet
 hours, within the daily prompt limit (counting MODEL prompts of the verdict's Warsaw day only) and at least 30 min after
@@ -145,7 +145,7 @@ Debug field test of the step-7 logistic model (`app_field`) running on the watch
 150 s window ending at `t` and sends the verdict to the phone (Data Layer message, acknowledged; the watch keeps
 unacknowledged verdicts 24 h). The phone stores each `t` once (a resent verdict keeps its first values) and keeps them
 30 days, like the raw files. Not stored (but acknowledged, so the watch drops them): verdicts while the **Dane z
-czujników** consent is off, verdicts with `t` more than 5 min ahead of the phone clock, and malformed verdicts whose
+czujników** consent is off, verdicts with `t` more than 5 min ahead of the phone's real time (not the debug clock offset), and malformed verdicts whose
 `t` is readable. Nothing is stored or acknowledged in the minute after "Usuń wszystkie moje dane".
 
 | Column | Type | Meaning |
