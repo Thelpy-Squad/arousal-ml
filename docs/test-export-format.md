@@ -161,6 +161,7 @@ czujników** consent is off, verdicts with `t` more than 5 min ahead of the phon
 | `model_version` | string | `version` of the model file |
 | `compute_ms` | int or empty | the watch's compute time for the step (features + scoring) |
 | `received_at` | ISO instant | when the phone stored it (phone clock) |
+| `hr_bpm` | float or empty | the step's mean heart rate: the mean of 60000 / IBI over the valid inter-beat intervals whose closing beat lies in `[t − 150 s, t)`, i.e. the model's own `ppg_hr_mean_pre` (green PPG beats, not the Samsung SDK heart rate), rounded to 0.1 bpm on the watch; empty when the window had no valid beat, and for verdicts stored before this column existed (older watch or phone builds) |
 
 Every step is scored whatever `on_wrist` says (`probability` and `fired` do not depend on it). The phone's counts,
 filters and MODEL prompts use only the rows with `on_wrist = true`: the other rows are left out before the filters, so
