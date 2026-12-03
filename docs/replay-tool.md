@@ -82,7 +82,9 @@ is read when it is needed: `Recording.battery()` (Q8, `check --battery`). A corr
 where the raw data is first read, with the same message.
 
 The raw files also mark steps as worn: a step is worn when a raw minute started in the 90 s before it. A recording
-with raw files only (no beats, no motion, no EDA) still has a decision grid, from the raw minutes.
+with raw files only (no beats, no motion, no EDA) still has a decision grid, from the raw minutes. The `worn` flag only
+means the recorder wrote a raw minute (true on the charger too), not that the watch is on the body: that is `on_wrist`
+(`replay/onwrist.py`).
 
 ## Motion
 
@@ -214,7 +216,11 @@ NaN with fewer than `min_prior` earlier values. Config `model.pdev_mode`:
 | Mode | Earlier values | Refresh |
 |---|---|---|
 | `survey_moments` (default) | the values at the person's survey moments, each one known to the app from its known time (below). A moment's value is the feature at its own `ref_at`, the window ending exactly there as in training, computed on the moment times themselves: `raw.every_steps` does not apply to these values. The training windows were the survey moments, so the app can keep this baseline | at each moment |
-| `steps` | every earlier grid step | every `model.pdev_refresh_min` (default 60) minutes |
+| `steps` | every earlier on-wrist grid step (`model.pdev_record`) | every `model.pdev_refresh_min` (default 60) minutes |
+
+In `steps` mode, `model.pdev_record` picks the steps that feed the medians: `on_wrist` (default) takes only the steps the
+watch was on the wrist (`onwrist.py`: a valid SDK heart rate in the 60 s before the step and not charging); `all` takes
+every step (the old rule, kept for comparison). Off-wrist steps still get a deviation against those medians.
 
 Survey moments in `survey_moments` mode, by trigger (the known time is when the app holds the moment; a step `t` uses the
 moments known strictly before `t`):
@@ -330,6 +336,7 @@ only the features in each file differ.
 | `scoring.live_match_min` | 3.0 | Q1 live check: a WATCH moment and a kept replayed alert match when their decision times lie within this many minutes (decision time = episode start + 90 s with the default `min_consecutive_windows`) |
 | `model.pdev_mode` | `survey_moments` | person baseline of the `_pdev` features: `survey_moments` or `steps` (see Model JSON) |
 | `model.pdev_refresh_min` | 60.0 | `steps` mode: how often the person median is refreshed |
+| `model.pdev_record` | `on_wrist` | `steps` mode: which steps feed the person medians, `on_wrist` (only on-wrist steps) or `all` (every step, the old rule) |
 | `raw.gyro_scale` | 57.2958 | multiplies the gyroscope: Android rad/s to the training deg/s |
 | `raw.ppg_source` | `ppg` | `ppg` (SDK green, decided 2026-11-26), `ppgr:v5` (the fallback when developer mode is off) or `ppgr:v<k>` (any other vendor hr_raw channel k) |
 | `raw.hrm_source` | `hra` | `hra` (Android bpm, accuracy <= 0 is 0) or `hr` (SDK bpm, bpm <= 0 is 0) |
