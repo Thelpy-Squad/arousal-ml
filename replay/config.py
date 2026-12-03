@@ -14,6 +14,7 @@ from typing import Any, TypeVar, Union, get_args, get_origin, get_type_hints
 _T = TypeVar("_T")
 WINDOW_SOURCES = ("export", "recompute", "auto")
 PDEV_MODES = ("survey_moments", "steps")
+PDEV_RECORDS = ("on_wrist", "all")
 HRM_SOURCES = ("hra", "hr")
 FIELD_RATE_SENSORS = ("ACC", "GYR", "GRAV", "HRM", "HRM_RAW", "PRESSURE", "LIGHT")
 _PPG_SOURCE = re.compile(r"ppg|ppgr:v(?:1[0-5]|[0-9])")
@@ -126,12 +127,15 @@ class ModelCfg:
 
     pdev_mode: str = "survey_moments"  # "survey_moments" | "steps"
     pdev_refresh_min: float = 60.0  # steps mode: how often the person median is refreshed
+    pdev_record: str = "on_wrist"  # steps mode, which steps feed the person medians: "on_wrist" | "all" (the old rule)
 
     def __post_init__(self) -> None:
         if self.pdev_mode not in PDEV_MODES:
             raise ReplayConfigError(f"model.pdev_mode must be one of {', '.join(PDEV_MODES)}")
         if self.pdev_refresh_min <= 0:
             raise ReplayConfigError("model.pdev_refresh_min must be > 0")
+        if self.pdev_record not in PDEV_RECORDS:
+            raise ReplayConfigError(f"model.pdev_record must be one of {', '.join(PDEV_RECORDS)}")
 
 
 @dataclass

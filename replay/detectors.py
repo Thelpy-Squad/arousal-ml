@@ -14,7 +14,7 @@ from typing import Protocol
 import numpy as np
 import pandas as pd
 
-from replay import pdev
+from replay import onwrist, pdev
 from replay.app_rule import Baseline, compute_baseline, qualifies
 from replay.config import ReplayConfig, ReplayConfigError
 from replay.features import FeatureContext, compute_features
@@ -228,10 +228,13 @@ class LogRegDetector(BaseDetector):
         survey_mode = self.cfg.model.pdev_mode == "survey_moments"
         at_moments = self._moment_values(ctx, moments[0], columns) if survey_mode else {}
         refresh_ns = round(self.cfg.model.pdev_refresh_min * _NS_PER_MINUTE)
+        on_wrist_only = self.cfg.model.pdev_mode == "steps" and self.cfg.model.pdev_record == "on_wrist"
+        record = onwrist.on_wrist(ctx.rec.raw, ctx.grid_ns) if on_wrist_only else None
         deviations = {
             f"{column}{PDEV_SUFFIX}": pdev.deviation(
                 table[column].to_numpy(dtype=float), ctx.grid_ns, moments, at_moments.get(column),
                 mode=self.cfg.model.pdev_mode, min_prior=baseline["min_prior"], refresh_ns=refresh_ns,
+                record=record,
             )
             for column in columns
         }

@@ -343,6 +343,13 @@ def test_v1_config_section_and_person_baseline_block_are_checked():
         ReplayConfig.from_dict({"model": {"pdev_mode": "running"}})
     assert ReplayConfig().model.pdev_mode == "survey_moments"
     assert ReplayConfig().model.pdev_refresh_min == 60.0
+
+
+def test_pdev_record_defaults_to_on_wrist_and_accepts_all():
+    assert ReplayConfig().model.pdev_record == "on_wrist"
+    assert ReplayConfig.from_dict({"model": {"pdev_record": "all"}}).model.pdev_record == "all"
+    with pytest.raises(ValueError, match="pdev_record"):
+        ReplayConfig.from_dict({"model": {"pdev_record": "worn"}})
     with pytest.raises(ValueError, match="min_prior"):
         from_dict({**V1_PLAIN, "input_features": ["lite_hr_mean_pre", "lite_hr_mean_pre_pdev"],
                     "impute_median": [70.0, 0.0], "scaler_mean": [70.0, 0.0], "scaler_scale": [10.0, 1.0],
@@ -455,6 +462,67 @@ def test_steps_mode_takes_the_median_of_earlier_steps_at_each_refresh():
     assert np.isnan(got[:10]).all()
     assert got[10] == pytest.approx(10 - 4.5)  # refresh at step 10: median of steps 0..9
     assert got[25] == pytest.approx(25 - 9.5)  # refresh at step 20: median of steps 0..19
+
+
+REFRESH_NS = 300 * 1_000_000_000  # steps mode: every 10 steps
+
+
+def _steps_grid(n: int) -> np.ndarray:
+    return to_ns(pd.DatetimeIndex([_utc("2026-12-01T10:00:00") + pd.Timedelta(seconds=30 * i) for i in range(n)]))
+
+
+def test_record_none_or_all_true_is_the_old_steps_rule():
+    values = np.random.default_rng(21).normal(size=40)
+    grid = _steps_grid(40)
+    kwargs = {"mode": "steps", "min_prior": 5, "refresh_ns": REFRESH_NS}
+    old = pdev.deviation(values, grid, None, None, **kwargs)
+    assert np.isnan(old[:10]).all() and old[10] == pytest.approx(values[10] - np.median(values[:10]))
+    np.testing.assert_array_equal(pdev.deviation(values, grid, None, None, record=None, **kwargs), old)
+    np.testing.assert_array_equal(
+        pdev.deviation(values, grid, None, None, record=np.ones(40, dtype=bool), **kwargs), old)
+
+
+def test_off_wrist_values_never_feed_a_median_but_still_get_a_deviation():
+    values = np.random.default_rng(22).normal(size=60)
+    grid = _steps_grid(60)
+    record = np.ones(60, dtype=bool)
+    record[[3, 4, 12, 27, 35, 36, 50]] = False
+    junk = np.where(record, values, 1e6)
+    other = np.where(record, values, -3.5)
+    kwargs = {"mode": "steps", "min_prior": 3, "refresh_ns": REFRESH_NS, "record": record}
+    got = pdev.deviation(junk, grid, None, None, **kwargs)
+    np.testing.assert_allclose(got[record], pdev.deviation(other, grid, None, None, **kwargs)[record], equal_nan=True)
+    median = pdev.baseline(junk, grid, None, None, **kwargs)
+    np.testing.assert_allclose(got[~record], junk[~record] - median[~record], equal_nan=True)
+    later = np.arange(60) >= 10
+    assert np.isfinite(got[~record & later]).all()
+    everyone = pdev.deviation(junk, grid, None, None, mode="steps", min_prior=3, refresh_ns=REFRESH_NS)
+    assert not np.allclose(everyone[record & later], got[record & later], equal_nan=True)  # the old rule does see them
+
+
+def test_min_prior_counts_recorded_finite_values_only():
+    values = np.arange(30, dtype=float)
+    grid = _steps_grid(30)
+    record = np.zeros(30, dtype=bool)
+    record[:5] = True  # five recorded steps before the refresh at step 10; the others are off the wrist
+    kwargs = {"mode": "steps", "refresh_ns": REFRESH_NS, "record": record}
+    got = pdev.deviation(values, grid, None, None, min_prior=5, **kwargs)
+    assert got[10] == pytest.approx(10 - 2.0)  # median of steps 0..4
+    assert np.isnan(pdev.deviation(values, grid, None, None, min_prior=6, **kwargs)[10:]).all()
+    # without a record the ten steps before the refresh count, so min_prior 6 is met
+    everyone = pdev.deviation(values, grid, None, None, mode="steps", min_prior=6, refresh_ns=REFRESH_NS)
+    assert everyone[10] == pytest.approx(10 - 4.5)
+
+
+def test_a_refresh_inside_an_unrecorded_run_uses_the_recorded_steps_before_it():
+    values = np.random.default_rng(23).normal(size=40)
+    grid = _steps_grid(40)
+    record = np.ones(40, dtype=bool)
+    record[8:15] = False  # an off-wrist run around the refresh at step 10
+    got = pdev.deviation(values, grid, None, None, mode="steps", min_prior=5, refresh_ns=REFRESH_NS, record=record)
+    assert got[10] == pytest.approx(values[10] - np.median(values[:8]))  # refresh at 10: steps 0..7 are recorded
+    assert got[12] == pytest.approx(values[12] - np.median(values[:8]))  # an off-wrist step in the same slot
+    assert got[20] == pytest.approx(values[20] - np.median(values[np.r_[0:8, 15:20]]))  # refresh at 20
 
 
 def test_person_baselines_are_causal_in_both_modes():

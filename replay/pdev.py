@@ -7,8 +7,10 @@ NaN when c(t) is NaN or fewer than min_prior earlier finite values exist. Two mo
   (ref_at: the window ends there, as in training). A moment counts for a step only once the app holds it (its known
   time, see survey_moments): a step t uses the moments known strictly before t. The moments are the training windows,
   so the app can keep the same baseline.
-- steps: the earlier values are all earlier grid steps. The median is refreshed at every refresh instant (the first
-  step plus k * refresh_ns) and a step uses the latest instant at or before it: cheaper, slightly stale.
+- steps: the earlier values are all earlier on-wrist grid steps (every earlier step when no record is given, see
+  ModelCfg.pdev_record). Off-wrist steps still get a deviation against the medians, but their values never feed one.
+  The median is refreshed at every refresh instant (the first step plus k * refresh_ns) and a step uses the latest
+  instant at or before it: cheaper, slightly stale.
 """
 
 from __future__ import annotations
@@ -43,23 +45,27 @@ def survey_moments(surveys: pd.DataFrame, alert_delay_ns: int) -> tuple[np.ndarr
 
 
 def baseline(values: np.ndarray, grid_ns: np.ndarray, moments: tuple[np.ndarray, np.ndarray] | None,
-             moment_values: np.ndarray | None, *, mode: str, min_prior: int, refresh_ns: int) -> np.ndarray:
+             moment_values: np.ndarray | None, *, mode: str, min_prior: int, refresh_ns: int,
+             record: np.ndarray | None = None) -> np.ndarray:
     """The causal person median for every grid step (NaN where it is not available). See the module docstring.
 
     In survey_moments mode, moments is (value time, known time) from survey_moments and moment_values holds the
-    feature at each moment's value time, aligned with them. In steps mode the grid values are used instead.
+    feature at each moment's value time, aligned with them. In steps mode the grid values are used instead; record
+    (bool per grid step) says which of them feed the medians, and None means every step. survey_moments ignores record.
     """
     if mode == "survey_moments":
         return _survey_baseline(grid_ns, moments[1], moment_values, min_prior)
     if mode == "steps":
-        return _step_baseline(values, grid_ns, min_prior, refresh_ns)
+        return _step_baseline(values, grid_ns, min_prior, refresh_ns, record)
     raise ValueError(f"pdev mode must be one of {', '.join(PDEV_MODES)}")
 
 
 def deviation(values: np.ndarray, grid_ns: np.ndarray, moments: tuple[np.ndarray, np.ndarray] | None,
-              moment_values: np.ndarray | None, *, mode: str, min_prior: int, refresh_ns: int) -> np.ndarray:
-    """values minus their causal person median, NaN where either is missing."""
-    median = baseline(values, grid_ns, moments, moment_values, mode=mode, min_prior=min_prior, refresh_ns=refresh_ns)
+              moment_values: np.ndarray | None, *, mode: str, min_prior: int, refresh_ns: int,
+              record: np.ndarray | None = None) -> np.ndarray:
+    """values minus their causal person median, NaN where either is missing. record: see baseline."""
+    median = baseline(values, grid_ns, moments, moment_values, mode=mode, min_prior=min_prior, refresh_ns=refresh_ns,
+                      record=record)
     return values - median
 
 
@@ -81,15 +87,21 @@ def _survey_baseline(grid_ns: np.ndarray, known_ns: np.ndarray, moment_values: n
     return per_count[inverse]
 
 
-def _step_baseline(values: np.ndarray, grid_ns: np.ndarray, min_prior: int, refresh_ns: int) -> np.ndarray:
-    """The median of all earlier steps, taken at each refresh instant and used until the next one."""
+def _step_baseline(values: np.ndarray, grid_ns: np.ndarray, min_prior: int, refresh_ns: int,
+                   record: np.ndarray | None = None) -> np.ndarray:
+    """The median of all earlier recorded steps, taken at each refresh instant and used until the next one.
+
+    Steps that are not recorded (record False) never feed a median, so min_prior counts recorded finite values only.
+    The refresh instants do not move: they are anchored at the first grid step, recorded or not.
+    """
     if grid_ns.size == 0:
         return np.zeros(0)
+    prior = values if record is None else np.where(record, values, np.nan)
     start = int(grid_ns[0])
     slot = (grid_ns - start) // refresh_ns  # the latest refresh instant at or before each step
     slots, inverse = np.unique(slot, return_inverse=True)
     per_slot = np.array(
-        [_median_of(values[:int(np.searchsorted(grid_ns, start + k * refresh_ns, side="left"))], min_prior)
+        [_median_of(prior[:int(np.searchsorted(grid_ns, start + k * refresh_ns, side="left"))], min_prior)
          for k in slots.tolist()],
         dtype=float,
     )

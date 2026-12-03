@@ -22,7 +22,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 import replay_synth  # noqa: E402
 import sensor_features as sf  # noqa: E402
-from replay import cli, features, raw_features  # noqa: E402
+from replay import cli, features, onwrist, raw_features  # noqa: E402
 from replay.config import RawCfg, ReplayConfig  # noqa: E402
 from replay.detectors import LogRegDetector  # noqa: E402
 from replay.features import FeatureContext, compute_features  # noqa: E402
@@ -516,3 +516,71 @@ def test_q1_lite_report_leaks_no_sentinel_values(tmp_path):
         for forbidden in ("3.14159", "SENTINEL", PERSON):
             assert forbidden not in text
     assert "lite_source" in json.loads(report_text)["Q1"]
+
+
+# 9. on-wrist steps (onwrist.py) and the steps-mode person baseline that records them --------------------------------
+
+
+def _hr(seconds: list[int], bpm: float = 70.0, status: float = 1.0) -> list[tuple]:
+    """Raw SDK heart-rate rows at the given seconds after T0."""
+    return [("hr", _ms(T0 + pd.Timedelta(seconds=s)), bpm, status) for s in seconds]
+
+
+def _on_wrist(folder: Path, rows: list[tuple], steps: list[float]) -> np.ndarray:
+    """on_wrist at the steps (seconds after T0) for the raw rows, written to their own folder."""
+    return onwrist.on_wrist(_store(folder, rows), to_ns(_steps(*steps)))
+
+
+def test_on_wrist_counts_a_heart_rate_from_60_s_before_the_step_but_not_one_at_the_step(tmp_path):
+    battery = [("bat", _ms(T0), 80.0, 0.0)]
+    assert _on_wrist(tmp_path / "early", battery + _hr([60]), [120]).tolist() == [True]
+    assert _on_wrist(tmp_path / "too-early", battery + _hr([59]), [120]).tolist() == [False]
+    assert _on_wrist(tmp_path / "at-step", battery + _hr([120]), [120]).tolist() == [False]
+
+
+@pytest.mark.parametrize(("bpm", "status", "valid"), [(70.0, 1.0, True), (70.0, float("nan"), True),
+                                                      (70.0, 0.0, False), (70.0, -1.0, False), (0.0, 1.0, False)])
+def test_on_wrist_needs_a_positive_bpm_and_a_status_above_zero_or_empty(tmp_path, bpm, status, valid):
+    rows = [("bat", _ms(T0), 80.0, 0.0), ("hr", _ms(T0 + pd.Timedelta(seconds=30)), bpm, status)]
+    assert _on_wrist(tmp_path, rows, [60]).tolist() == [valid]
+
+
+def test_on_wrist_is_false_while_charging_until_a_later_battery_row_says_not(tmp_path):
+    rows = [("bat", _ms(T0 - pd.Timedelta(minutes=5)), 80.0, 1.0),  # charging five minutes before the first step
+            ("bat", _ms(T0 + pd.Timedelta(seconds=60)), 80.0, 0.0)]  # unplugged a minute in
+    rows += _hr([0, 30, 60])
+    assert _on_wrist(tmp_path, rows, [30, 90]).tolist() == [False, True]
+
+
+def test_on_wrist_without_a_battery_row_means_not_charging(tmp_path):
+    assert _on_wrist(tmp_path, _hr([0, 30]), [60]).tolist() == [True]
+
+
+def test_on_wrist_without_raw_files_or_steps_is_all_false():
+    assert not onwrist.on_wrist(None, to_ns(_steps(60, 90))).any()
+    assert onwrist.on_wrist(None, np.zeros(0, dtype=np.int64)).size == 0
+
+
+def test_steps_mode_person_baseline_takes_only_on_wrist_values_when_asked(tmp_path, hour_rec):
+    # heart rate every 10 s for the first 2 minutes only: step 0 and the steps from 3 minutes on are off the wrist
+    rows = [("bat", _ms(T0), 80.0, 0.0)] + _hr(list(range(0, 120, 10)))
+    rec = _raw_only(hour_rec, _store(tmp_path, rows))
+    grid = pd.DatetimeIndex([T0 + pd.Timedelta(seconds=30 * i) for i in range(20)]).as_unit("ns")
+    on = onwrist.on_wrist(rec.raw, to_ns(grid))
+    assert not on[0] and on[1:6].all() and not on[6:].any()
+    values = np.linspace(0.0, 1.0, 20)
+    spec = from_dict({
+        **MODEL_APP_FULL, "input_features": ["motion_linmag_mean_pre", "motion_linmag_mean_pre_pdev"],
+        "impute_median": [0.5, 0.0], "scaler_mean": [0.5, 0.0], "scaler_scale": [0.3, 1.0], "coef": [0.8, 0.0],
+        "person_baseline": {"columns": ["motion_linmag_mean_pre"], "min_prior": 3},
+    })
+    ctx = FeatureContext(rec, grid, 150.0, CFG)
+    got = {}
+    for record in ("on_wrist", "all"):
+        cfg = ReplayConfig.from_dict({"model": {"pdev_mode": "steps", "pdev_refresh_min": 2.0, "pdev_record": record}})
+        detector = LogRegDetector(spec, cfg)
+        for name, junk in (("high", 1000.0), ("low", -1000.0)):
+            table = pd.DataFrame({"motion_linmag_mean_pre": np.where(on, values, junk)})
+            got[record, name] = detector._with_person_baseline(table, ctx)["motion_linmag_mean_pre_pdev"].to_numpy()
+    np.testing.assert_allclose(got["on_wrist", "high"][on], got["on_wrist", "low"][on], equal_nan=True)
+    assert not np.allclose(got["all", "high"][on], got["all", "low"][on], equal_nan=True)
