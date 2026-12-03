@@ -24,7 +24,8 @@ BATTERY_LOOKBACK_NS = 10 * 60 * 1_000_000_000
 
 
 def on_wrist(store: RawStore | None, grid_ns: np.ndarray) -> np.ndarray:
-    """Per grid step (epoch ns), True where the watch was on the wrist. All False without raw files or without steps."""
+    """Per grid step (epoch ns), True where the watch was on the wrist. All False without steps; the model refuses
+    on_wrist without raw files before it gets here (detectors._with_person_baseline)."""
     grid_ns = np.asarray(grid_ns, dtype=np.int64)
     if store is None or grid_ns.size == 0:
         return np.zeros(grid_ns.size, dtype=bool)

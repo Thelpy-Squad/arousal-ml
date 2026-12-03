@@ -229,6 +229,10 @@ class LogRegDetector(BaseDetector):
         at_moments = self._moment_values(ctx, moments[0], columns) if survey_mode else {}
         refresh_ns = round(self.cfg.model.pdev_refresh_min * _NS_PER_MINUTE)
         on_wrist_only = self.cfg.model.pdev_mode == "steps" and self.cfg.model.pdev_record == "on_wrist"
+        if on_wrist_only and ctx.rec.raw is None:
+            raise ReplayConfigError(
+                "model.pdev_record on_wrist needs raw watch files; use pdev_record all for recordings without them"
+            )
         record = onwrist.on_wrist(ctx.rec.raw, ctx.grid_ns) if on_wrist_only else None
         deviations = {
             f"{column}{PDEV_SUFFIX}": pdev.deviation(

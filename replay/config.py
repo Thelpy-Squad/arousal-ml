@@ -123,7 +123,8 @@ class ScoringCfg:
 
 @dataclass
 class ModelCfg:
-    """Person baselines of the model features (`<c>_pdev`): from the person's earlier survey moments, or every earlier step."""
+    """Person baselines of the model features (`<c>_pdev`): from the person's earlier survey moments, or every earlier
+    on-wrist step (pdev_record)."""
 
     pdev_mode: str = "survey_moments"  # "survey_moments" | "steps"
     pdev_refresh_min: float = 60.0  # steps mode: how often the person median is refreshed

@@ -19,7 +19,7 @@ sys.path.insert(0, str(ROOT / "src"))
 import replay_synth  # noqa: E402
 import sensor_features as sf  # noqa: E402
 from replay import features, pdev  # noqa: E402
-from replay.config import ReplayConfig  # noqa: E402
+from replay.config import ReplayConfig, ReplayConfigError  # noqa: E402
 from replay.detectors import LogRegDetector  # noqa: E402
 from replay.features import FeatureContext, compute_features  # noqa: E402
 from replay.filters import alert_known_delay_ns  # noqa: E402
@@ -583,9 +583,8 @@ def test_steps_without_the_watch_get_no_score_and_no_alert(synth_day):
     assert np.isfinite(out.loc[_utc_local("09:10:30"), "score"])  # worn again
 
 
-def test_person_baseline_model_runs_in_both_modes_on_the_synthetic_day(synth_day):
-    rec, _ = synth_day
-    spec_dict = {
+def _pdev_spec():
+    return from_dict({
         **STRESS_V1,
         "model": "pdev_v1",
         "input_features": ["lite_hr_mean_pre", "lite_rmssd_pre", "lite_mv_mean_pre", "lite_hr_mean_pre_pdev"],
@@ -593,14 +592,30 @@ def test_person_baseline_model_runs_in_both_modes_on_the_synthetic_day(synth_day
         "scaler_mean": [68.0, 42.0, 0.02, 6.0, 0.0], "scaler_scale": [8.0, 10.0, 0.05, 4.0, 4.0],
         "coef": [1.2, -1.5, -0.2, 0.8, 0.5],
         "person_baseline": {"columns": ["lite_hr_mean_pre"], "min_prior": 5},
-    }
-    spec = from_dict(spec_dict)
+    })
+
+
+def test_person_baseline_model_runs_in_both_modes_on_the_synthetic_day(synth_day):
+    rec, _ = synth_day
+    spec = _pdev_spec()
     stream = build_stream(rec, CFG)
     for mode in ("survey_moments", "steps"):
-        cfg = ReplayConfig.from_dict({"model": {"pdev_mode": mode}})
+        cfg = ReplayConfig.from_dict({"model": {"pdev_mode": mode, "pdev_record": "all"}})
         out = LogRegDetector(spec, cfg).run(rec, stream)
         late = out.loc[_utc_local("11:00"): _utc_local("12:00")]
         assert late["logit"].notna().all(), mode
+
+
+def test_on_wrist_steps_refuse_a_recording_without_raw_files(synth_day):
+    rec, _ = synth_day
+    no_raw = dataclasses.replace(rec, raw=None)
+    stream = build_stream(no_raw, CFG)
+    spec = _pdev_spec()
+    on_wrist = ReplayConfig.from_dict({"model": {"pdev_mode": "steps", "pdev_record": "on_wrist"}})
+    with pytest.raises(ReplayConfigError, match="needs raw watch files"):
+        LogRegDetector(spec, on_wrist).run(no_raw, stream)
+    every_step = ReplayConfig.from_dict({"model": {"pdev_mode": "steps", "pdev_record": "all"}})
+    assert LogRegDetector(spec, every_step).run(no_raw, stream)["logit"].notna().any()
 
 
 def test_variants_accept_model_specs():

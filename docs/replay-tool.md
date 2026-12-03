@@ -220,7 +220,8 @@ NaN with fewer than `min_prior` earlier values. Config `model.pdev_mode`:
 
 In `steps` mode, `model.pdev_record` picks the steps that feed the medians: `on_wrist` (default) takes only the steps the
 watch was on the wrist (`onwrist.py`: a valid SDK heart rate in the 60 s before the step and not charging); `all` takes
-every step (the old rule, kept for comparison). Off-wrist steps still get a deviation against those medians.
+every step (the old rule, kept for comparison). Off-wrist steps still get a deviation against those medians. Without raw watch files `on_wrist` is refused with a config
+error: use `all` for such a recording.
 
 Survey moments in `survey_moments` mode, by trigger (the known time is when the app holds the moment; a step `t` uses the
 moments known strictly before `t`):
